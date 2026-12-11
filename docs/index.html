@@ -36,5 +36,8 @@
 <dialog id="entryDialog"><div class="dialogHead"><div><p class="overline" id="entryKind"></p><h2 id="entryTitle"></h2></div><button id="closeEntry" class="iconbutton" aria-label="Close DM entry"><i data-icon="x"></i></button></div><div id="entryBody"></div></dialog>
 <dialog id="campaignDialog"><div class="dialogHead"><h2 id="campaignTitle">Campaign</h2><button class="iconbutton" id="closeCampaign" aria-label="Close campaign settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="module" src="./app.js"></script>
+<script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
+{"imports":{"./config.js":"./config.js?v=cf51181"}}
+</script>
+<script type="module" src="./app.js?v=cf51181"></script>
 </body></html>
