@@ -12,7 +12,11 @@
   <nav class="tabs" aria-label="Workspace"><button id="atlasTab" class="tab active" aria-pressed="true"><i data-icon="map"></i>Atlas</button><button id="journalTab" class="tab" aria-pressed="false"><i data-icon="book"></i>Field journal<span id="countBadge" hidden></span></button></nav>
   <button class="about" id="campaignBtn" hidden><i data-icon="sliders"></i><span>Campaign</span></button><button class="about" id="aboutBtn"><i data-icon="info"></i><span>Atlas notes</span></button>
 </header>
-<section id="gate" aria-labelledby="gateTitle"><div class="gateCard"><img src="./assets/compass.svg" width="58" height="58" alt=""><p class="overline">Forgotten Realms · c. 1353 DR</p><h1 id="gateTitle">Cormyr Field Atlas</h1><p id="gateText" role="status">Opening your campaign…</p><form id="loginForm" hidden><label>Email address<input required type="email" id="loginEmail" autocomplete="email"></label><label id="passwordLabel" hidden>Password<input id="loginPassword" type="password" autocomplete="current-password"></label><button class="btn primary" id="loginSubmit">Email me a sign-in link</button><button type="button" class="btn" id="loginMethod">Use a password</button></form><div id="gateActions"></div></div></section>
+<section id="gate" aria-labelledby="gateTitle"><div class="gateCard"><img src="./assets/compass.svg" width="58" height="58" alt=""><p class="overline">Forgotten Realms · c. 1353 DR</p><h1 id="gateTitle">Cormyr Field Atlas</h1><p id="gateText" role="status">Opening your campaign…</p><form id="loginForm" hidden>
+<label>Email address<input required type="email" id="loginEmail" autocomplete="username"></label>
+<label>Password<input required type="password" id="loginPassword" autocomplete="current-password"></label>
+<button type="submit" class="btn primary" id="loginSubmit">Sign in</button>
+</form><div id="gateActions"></div></div></section>
 <main hidden>
   <aside id="sidebar" aria-label="Atlas tools"><div id="panel"></div></aside>
   <section id="viewport" aria-label="Interactive topographical map of Cormyr">

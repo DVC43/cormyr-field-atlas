@@ -331,23 +331,25 @@ async function boot(){
  if(!configured){gate('The campaign has not been connected yet. The DM can activate it with the Supabase project settings.');return}
  const {data,error}=await db.auth.getSession();if(error)throw error;
  if(!data.session){
-   gate('Sign in with the email address your DM invited.');$('loginForm').hidden=false;
-   $('loginMethod').onclick=()=>{
-    const show=$('passwordLabel').hidden;$('passwordLabel').hidden=!show;$('loginPassword').required=show;
-    $('loginMethod').textContent=show?'Use an email link':'Use a password';
-    $('loginSubmit').textContent=show?'Sign in':'Email me a sign-in link';
-   };
-   $('loginForm').onsubmit=async e=>{
-    e.preventDefault();const submit=e.target.querySelector('button');submit.disabled=true;
-    try{
-     if(!$('passwordLabel').hidden){
-      checked(await db.auth.signInWithPassword({email:$('loginEmail').value.trim(),password:$('loginPassword').value}));location.reload();return;
+   gate('Sign in with your campaign email and password.');
+   $('loginForm').hidden=false;
+   $('loginForm').onsubmit=async event=>{
+     event.preventDefault();
+     const submit=$('loginSubmit');
+     submit.disabled=true;
+     try{
+       checked(await db.auth.signInWithPassword({
+         email:$('loginEmail').value.trim(),
+         password:$('loginPassword').value,
+       }));
+       location.reload();
+     }catch(error){
+       $('gateText').textContent=error.message;
+     }finally{
+       submit.disabled=false;
      }
-     const url=new URL(location.href);url.search='';url.hash='';
-     checked(await db.auth.signInWithOtp({email:$('loginEmail').value.trim(),options:{emailRedirectTo:url.href}}));
-     $('gateText').textContent='Check your email for a sign-in link. Open it to enter the campaign.';
-    }catch(err){$('gateText').textContent=err.message}finally{submit.disabled=false}
-   };return;
+   };
+   return;
  }
  db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(campaign.user&&session&&session.user.id!==campaign.user.id))location.reload()});
  const role=await currentMember();
