@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#163b34">
+  <title>Player invitation · Cormyr Field Atlas</title>
+  <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <style>
+    body { overflow: auto; }
+    main#gate { height: auto; min-height: 100dvh; padding: 1rem 0; }
+    .gateCard { margin: auto; }
+  </style>
+</head>
+<body>
+  <main id="gate">
+    <section class="gateCard" aria-labelledby="title">
+      <img src="./assets/compass.svg" width="50" height="50" alt="">
+      <p class="overline">Cormyr Field Atlas</p>
+      <h1 id="title">Player invitation</h1>
+      <p id="status" role="status" aria-live="polite">Opening your invitation…</p>
+      <form id="verify-form" hidden>
+        <label>Invited email address<input id="email" type="email" autocomplete="email" required></label>
+        <label>Invitation code<input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]+" maxlength="12" required></label>
+        <button type="submit" class="btn primary">Verify invitation</button>
+      </form>
+      <form id="password-form" hidden>
+        <p>Set a password for <strong id="account"></strong>.</p>
+        <label>New password<input id="password" type="password" autocomplete="new-password" required></label>
+        <label>Confirm password<input id="repeat-password" type="password" autocomplete="new-password" required></label>
+        <button type="submit" class="btn primary">Save password</button>
+        <button type="button" class="btn" id="different">Use a different invitation</button>
+      </form>
+      <p><a href="./" id="open-atlas">Go to atlas sign-in</a></p>
+      <noscript>Enable JavaScript to accept your invitation.</noscript>
+    </section>
+  </main>
+  <script src="./vendor/supabase.js"></script>
+  <script type="module" src="./invite.js"></script>
+</body>
+</html>
