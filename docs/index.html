@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
+<link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="mast">
+  <div class="brand"><img src="./assets/compass.svg" width="43" height="43" alt=""><span>Field Atlas</span></div>
+  <nav class="tabs" aria-label="Workspace"><button id="atlasTab" class="tab active" aria-pressed="true"><i data-icon="map"></i>Atlas</button><button id="journalTab" class="tab" aria-pressed="false"><i data-icon="book"></i>Field journal<span id="countBadge" hidden></span></button></nav>
+  <button class="about" id="campaignBtn" hidden><i data-icon="sliders"></i><span>Campaign</span></button><button class="about" id="aboutBtn"><i data-icon="info"></i><span>Atlas notes</span></button>
+</header>
+<section id="gate" aria-labelledby="gateTitle"><div class="gateCard"><img src="./assets/compass.svg" width="58" height="58" alt=""><p class="overline">Forgotten Realms · c. 1353 DR</p><h1 id="gateTitle">Cormyr Field Atlas</h1><p id="gateText" role="status">Opening your campaign…</p><form id="loginForm" hidden><label>Email address<input required type="email" id="loginEmail" autocomplete="email"></label><label id="passwordLabel" hidden>Password<input id="loginPassword" type="password" autocomplete="current-password"></label><button class="btn primary" id="loginSubmit">Email me a sign-in link</button><button type="button" class="btn" id="loginMethod">Use a password</button></form><div id="gateActions"></div></div></section>
+<main hidden>
+  <aside id="sidebar" aria-label="Atlas tools"><div id="panel"></div></aside>
+  <section id="viewport" aria-label="Interactive topographical map of Cormyr">
+    <canvas id="terrain" aria-label="Regional relief map"></canvas>
+    <canvas id="vectors" tabindex="0" aria-label="Interactive map. Drag to pan, scroll to zoom, click to inspect. Use arrow keys to pan, plus and minus to zoom, and Enter to select the map center."></canvas>
+    <div class="viewbar"><button class="mobileOnly" id="toolsBtn" aria-label="Open atlas tools"><i data-icon="sliders"></i></button><div class="seg"><button id="flatBtn" class="selected" aria-pressed="true"><i data-icon="layers"></i>Top-down</button><button id="tiltBtn" aria-pressed="false"><i data-icon="mountain"></i>3D terrain</button></div></div>
+    <div id="north" title="Face north"><button id="northBtn" aria-label="Face north"><span>N</span><svg viewBox="0 0 26 32" aria-hidden="true"><path d="M13 1 21 27 13 22Z" fill="#2c4d42"/><path d="m13 1-8 26 8-5Z" fill="#a4a48b" stroke="#476154" stroke-width=".7"/></svg></button></div>
+    <div id="orbitbar" hidden><button id="leftBtn" title="Rotate left" aria-label="Rotate left"><i data-icon="rotateL"></i></button><label>Tilt <input id="pitch" type="range" min="8" max="69" value="48" aria-label="Terrain tilt"></label><button id="rightBtn" title="Rotate right" aria-label="Rotate right"><i data-icon="rotateR"></i></button></div>
+    <div class="nav-stack"><button id="plus" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button><button id="minus" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button><button id="fit" aria-label="Fit region" title="Fit region"><i data-icon="fit"></i></button></div>
+    <div id="pointerCard" hidden></div><div id="mapPrompt" role="status" hidden></div>
+    <div id="load" role="status">Opening Map B…</div>
+    <div class="mapfoot"><div id="scale"><span id="scaleText">Miles</span><span id="scaleLine"></span></div><div id="readout"><i data-icon="crosshair"></i><span>Click terrain to inspect</span></div></div>
+  </section>
+</main>
+<dialog id="notesDialog"><div class="dialogHead"><div><p class="overline">Cartography</p><h2>Atlas notes</h2></div><button id="closeNotes" aria-label="Close notes" class="iconbutton"><i data-icon="x"></i></button></div><div id="notesBody"></div></dialog>
+<dialog id="referenceDialog" class="mapReference"><div class="dialogHead"><div><p class="overline">1353 DR · Dungeon Master</p><h2>Map B reference</h2></div><button id="closeReference" class="iconbutton" aria-label="Close map reference"><i data-icon="x"></i></button></div><div class="basemap referenceTabs"><button id="showKey">Key &amp; houses</button><button id="showSheet">Complete sheet</button></div><div id="referenceContent"></div></dialog>
+<dialog id="entryDialog"><div class="dialogHead"><div><p class="overline" id="entryKind"></p><h2 id="entryTitle"></h2></div><button id="closeEntry" class="iconbutton" aria-label="Close DM entry"><i data-icon="x"></i></button></div><div id="entryBody"></div></dialog>
+<dialog id="campaignDialog"><div class="dialogHead"><h2 id="campaignTitle">Campaign</h2><button class="iconbutton" id="closeCampaign" aria-label="Close campaign settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="module" src="./app.js"></script>
+</body></html>
