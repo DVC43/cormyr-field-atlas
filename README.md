@@ -15,7 +15,7 @@ Use **Campaign → Artwork layers** to add a PNG, JPEG, or WebP, set its bounds 
 ## Publishing or restoring the viewer
 
 1. In GitHub, open **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/docs**, then save.
-2. The viewer starts with its connection settings blank. Add the HTTPS URL of the campaign API and its browser publishable key to `docs/config.js` when the API is ready for players.
+2. The viewer reads the campaign API URL and its browser publishable key from `docs/config.js`. Update both values when moving to another Supabase deployment.
 3. Set the Supabase Auth site URL and allowed redirect URL to the full Pages URL, including the repository path and trailing slash. Configure SMTP and the invitation password screen before sending player invites.
 
 The self-hosted campaign database already contains the atlas schema and the original map. The files under `database/` and `tools/` are for restoring a fresh database. Keep map files, player records, DM notes and server credentials on the private server.
