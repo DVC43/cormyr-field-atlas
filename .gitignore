@@ -1,0 +1,5 @@
+private-campaign/
+*.zip
+.env
+.env.*
+node_modules/
