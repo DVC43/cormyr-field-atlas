@@ -1,14 +1,23 @@
+import {accountLabel, playerAccount} from './usernames.js';
 import {supabaseUrl, publishableKey} from './config.js?v=cf51181';
 
 const field = id => document.getElementById(id);
 const verifyForm = field('verify-form');
 const passwordForm = field('password-form');
 const message = text => { field('status').textContent = text; };
-const storageKey = 'cormyr-atlas-invitation';
+const reset = new URLSearchParams(location.search).get('reset') === '1';
+const codeType = reset ? 'recovery' : 'invite';
+const storageKey = 'cormyr-atlas-player-' + codeType;
+if (reset) {
+  field('title').textContent = 'Reset your password';
+  document.title = 'Password reset · Cormyr Field Atlas';
+  field('switch-mode').textContent = 'Use a first-time invitation code';
+  field('switch-mode').href = './invite.html';
+}
 let auth;
 
 // Keep the invitation in this tab, separate from any atlas account already signed in.
-function showCode(text = 'Enter the email address and code from your invitation.') {
+function showCode(text = 'Enter your username and the ' + (reset ? 'reset' : 'invitation') + ' code your DM gave you.') {
   passwordForm.reset();
   passwordForm.hidden = true;
   field('account').textContent = '';
@@ -19,9 +28,9 @@ function showCode(text = 'Enter the email address and code from your invitation.
 function showPassword(email) {
   verifyForm.reset();
   verifyForm.hidden = true;
-  field('account').textContent = email;
+  field('account').textContent = accountLabel(email);
   passwordForm.hidden = false;
-  message('Your invitation has been verified.');
+  message('Code accepted. Choose your password.');
 }
 
 async function closeInvitation() {
@@ -57,18 +66,18 @@ async function start() {
 verifyForm.addEventListener('submit', async event => {
   event.preventDefault();
   busy(verifyForm, true);
-  const email = field('email').value.trim().toLowerCase();
   try {
-    const {data, error} = await auth.verifyOtp({email, token: field('code').value.trim(), type: 'invite'});
+    const email = playerAccount(field('username').value);
+    const {data, error} = await auth.verifyOtp({email, token: field('code').value.trim(), type: codeType});
     if (error) throw error;
     if (!data.session || data.user?.email?.toLowerCase() !== email) {
       await closeInvitation();
-      throw new Error('The invitation could not be verified for this address.');
+      throw new Error('The code could not be verified for this username.');
     }
     showPassword(data.user.email);
     field('password').focus();
   } catch (error) {
-    message(error.message || 'Could not verify this invitation. Try again or contact your DM.');
+    message(error.message || 'Could not verify this code. Try again or contact your DM.');
   } finally {
     busy(verifyForm, false);
   }
@@ -89,7 +98,7 @@ passwordForm.addEventListener('submit', async event => {
     passwordForm.reset();
     passwordForm.hidden = true;
     field('account').textContent = '';
-    message('Password saved. Sign in to the atlas with your invited email and new password.');
+    message('Password saved. Sign in to the atlas with your username and new password.');
     field('open-atlas').focus();
     // The password is saved even if the network drops while closing this setup session.
     await closeInvitation().catch(() => {});
@@ -105,7 +114,7 @@ field('different').addEventListener('click', async () => {
   try {
     await closeInvitation();
     showCode();
-    field('email').focus();
+    field('username').focus();
   } catch {
     location.reload();
   } finally {

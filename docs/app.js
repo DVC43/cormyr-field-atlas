@@ -1,8 +1,9 @@
+import {accountLabel, signInAccount} from './usernames.js';
 import {World,MODES,clamp,lengthOf,hours,segDistance} from './world.js';
 import {MapRenderer} from './renderer.js';
 import {searchPlaces} from './map-b.js';
 import {db,configured,campaign,categories,glyphs,visibleSites,assetURL,fileBlob,isDM,checked,change,loadRecords,currentMember,journalData} from './campaign.js';
-import {settings,editSite,seedInput,signOut} from './campaign-panel.js';
+import {settings,editSite,seedInput,signOut} from './campaign-panel.js?v=player-codes-1';
 const $=id=>document.getElementById(id),ic=window.atlasIcon;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const validUrl=s=>{try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)?u.href:null}catch{return null}};
@@ -66,7 +67,7 @@ function renderPanel(){
    for(const [type,title,icon,act] of [['markers','Markers','pin','newMarker'],['routes','Routes','route','newRoute'],['notes','Notes','book','newNote']]){
      html+='<section class="section"><h3>'+title+'</h3>';
      if(!journal[type].length)html+='<p class="hint empty">No saved '+type+' yet.</p>';
-     for(const item of journal[type])html+='<button class="savedRow" data-open="'+type+'" data-id="'+esc(item.id)+'">'+ic(icon)+'<span>'+esc(item.name)+'<small>'+esc(isDM()?item.owner_email:type==='routes'?lengthOf(item.points).toFixed(1)+' mi':title)+'</small></span>'+ic('chevron')+'</button>';
+     for(const item of journal[type])html+='<button class="savedRow" data-open="'+type+'" data-id="'+esc(item.id)+'">'+ic(icon)+'<span>'+esc(item.name)+'<small>'+esc(isDM()?accountLabel(item.owner_email):type==='routes'?lengthOf(item.points).toFixed(1)+' mi':title)+'</small></span>'+ic('chevron')+'</button>';
      html+=(campaign.preview?'':'<div class="btnrow">'+iconBtn(act,'plus',{markers:'Add marker',routes:'Trace route',notes:'Write note'}[type])+'</div>')+'</section>';
    }
    panel.innerHTML=html;
@@ -331,7 +332,7 @@ async function boot(){
  if(!configured){gate('The campaign has not been connected yet. The DM can activate it with the Supabase project settings.');return}
  const {data,error}=await db.auth.getSession();if(error)throw error;
  if(!data.session){
-   gate('Sign in with your campaign email and password.');
+   gate('Sign in with your username and password.');
    $('loginForm').hidden=false;
    $('loginForm').onsubmit=async event=>{
      event.preventDefault();
@@ -339,7 +340,7 @@ async function boot(){
      submit.disabled=true;
      try{
        checked(await db.auth.signInWithPassword({
-         email:$('loginEmail').value.trim(),
+         email:signInAccount($('loginName').value),
          password:$('loginPassword').value,
        }));
        location.reload();
@@ -353,7 +354,7 @@ async function boot(){
  }
  db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(campaign.user&&session&&session.user.id!==campaign.user.id))location.reload()});
  const role=await currentMember();
- if(!role){gate('This account has no campaign access. Ask the DM to invite your email address.');addGateButton('Use another account',signOut);return}
+ if(!role){gate('This account has no campaign access. Ask the DM to grant your username access.');addGateButton('Use another account',signOut);return}
  campaign.role=role;campaign.preview=role==='dm'&&sessionStorage.getItem('atlas-preview')==='1';
  let model,z,b,lf,geo;
  try{

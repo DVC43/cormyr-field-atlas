@@ -13,9 +13,10 @@
   <button class="about" id="campaignBtn" hidden><i data-icon="sliders"></i><span>Campaign</span></button><button class="about" id="aboutBtn"><i data-icon="info"></i><span>Atlas notes</span></button>
 </header>
 <section id="gate" aria-labelledby="gateTitle"><div class="gateCard"><img src="./assets/compass.svg" width="58" height="58" alt=""><p class="overline">Forgotten Realms · c. 1353 DR</p><h1 id="gateTitle">Cormyr Field Atlas</h1><p id="gateText" role="status">Opening your campaign…</p><form id="loginForm" hidden>
-<label>Email address<input required type="email" id="loginEmail" autocomplete="username"></label>
+<label>Username<input required type="text" id="loginName" autocapitalize="none" spellcheck="false" autocomplete="username"></label>
 <label>Password<input required type="password" id="loginPassword" autocomplete="current-password"></label>
 <button type="submit" class="btn primary" id="loginSubmit">Sign in</button>
+<a href="./invite.html">Use a code from your DM</a>
 </form><div id="gateActions"></div></div></section>
 <main hidden>
   <aside id="sidebar" aria-label="Atlas tools"><div id="panel"></div></aside>
@@ -39,5 +40,5 @@
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
 {"imports":{"./config.js":"./config.js?v=cf51181"}}
 </script>
-<script type="module" src="./app.js?v=cf51181"></script>
+<script type="module" src="./app.js?v=player-codes-1"></script>
 </body></html>

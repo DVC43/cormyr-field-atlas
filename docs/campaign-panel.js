@@ -1,3 +1,4 @@
+import {accountLabel, playerAccount} from './usernames.js';
 import {db,campaign,categories,symbols,checked,change,fileBlob,importPlate,isDM,rows} from './campaign.js';
 const $=id=>document.getElementById(id);
 export const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -30,7 +31,7 @@ export function seedInput(target,report){
 }
 export async function settings(api){
   const url=new URL(location.href);url.search='';url.hash='';
-  show(isDM()?'Campaign settings':'Your campaign','<p>'+escape(campaign.user.email)+' · '+(isDM()?'Dungeon Master':campaign.preview?'Player preview':'Player')+'</p><div class="btnrow">'+btn('copyLink','Copy player link')+(campaign.role==='dm'?btn('previewMode',campaign.preview?'Return to DM view':'Preview as player'):'')+btn('signOut','Sign out')+'</div>'+
+  show(isDM()?'Campaign settings':'Your campaign','<p>'+escape(accountLabel(campaign.user.email))+' · '+(isDM()?'Dungeon Master':campaign.preview?'Player preview':'Player')+'</p><div class="btnrow">'+btn('copyLink','Copy player link')+(campaign.role==='dm'?btn('previewMode',campaign.preview?'Return to DM view':'Preview as player'):'')+btn('signOut','Sign out')+'</div>'+
     (isDM()?'<fieldset><legend>Available in player view</legend><p class="hint">A site appears after you reveal its entry and enable its category.</p>'+campaign.categories.map(c=>check('group-'+c.id,categories[c.id],c.visible)).join('')+'</fieldset><div class="btnrow">'+btn('artSettings','Artwork layers')+btn('partySettings','Manage players')+btn('bulkReveal','Reveal sites by category')+'</div>':'')+
     (!campaign.preview?'<fieldset><legend>Journal transfer</legend><p class="hint">Import a JSON export from the earlier Map B atlas. Matching entry IDs are skipped.</p><input type="file" id="legacyFile" accept=".json,application/json"></fieldset>':''));
   run('copyLink',async()=>{try{await navigator.clipboard.writeText(url.href);status('Player link copied.')}catch{status(url.href)}});
@@ -50,10 +51,10 @@ function revealGroup(api){
 }
 async function party(api){
   const members=await rows('atlas_members');
-  show('Campaign players','<form id="invite"><label>Player email<input required type="email" id="inviteEmail"></label><button class="btn primary">Grant player access</button></form><p class="hint">Send invited players the player link. They can sign in with this email address.</p>'+
-    members.map((m,i)=>'<p>'+escape(m.email)+' · '+escape(m.role)+' '+(m.role==='player'?btn('revoke-'+i,'Remove access'):'')+'</p>').join(''));
-  run('invite',async()=>{checked(await db.from('atlas_members').insert({email:$('inviteEmail').value.toLowerCase().trim(),role:'player'}));await party(api);status('Player access added.')},'submit');
-  members.forEach((m,i)=>{if(m.role==='player')run('revoke-'+i,async()=>{if(!confirm('Remove campaign access for '+m.email+'?'))return;checked(await db.from('atlas_members').delete().eq('email',m.email));await party(api)})});
+  show('Campaign players','<form id="invite"><label>Player username<input required type="text" id="inviteName" autocapitalize="none" spellcheck="false" maxlength="32"></label><button class="btn primary">Grant player access</button></form><p class="hint">Grant a username, then issue its one-time code from the QNAP. Share the code privately with that player.</p>'+
+    members.map((m,i)=>'<p>'+escape(accountLabel(m.email))+' · '+escape(m.role)+' '+(m.role==='player'?btn('revoke-'+i,'Remove access'):'')+'</p>').join(''));
+  run('invite',async()=>{checked(await db.from('atlas_members').insert({email:playerAccount($('inviteName').value),role:'player'}));await party(api);status('Player access added.')},'submit');
+  members.forEach((m,i)=>{if(m.role==='player')run('revoke-'+i,async()=>{if(!confirm('Remove campaign access for '+accountLabel(m.email)+'?'))return;checked(await db.from('atlas_members').delete().eq('email',m.email));await party(api)})});
 }
 export async function editSite(site,original,api){
   const privateNote=checked(await db.from('atlas_dm_notes').select('*').eq('site_id',site.id).maybeSingle());
