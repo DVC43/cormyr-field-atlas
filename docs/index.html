@@ -13,10 +13,10 @@
   <button class="about" id="campaignBtn" hidden><i data-icon="sliders"></i><span>Campaign</span></button><button class="about" id="aboutBtn"><i data-icon="info"></i><span>Atlas notes</span></button>
 </header>
 <section id="gate" aria-labelledby="gateTitle"><div class="gateCard"><img src="./assets/compass.svg" width="58" height="58" alt=""><p class="overline">Forgotten Realms · c. 1353 DR</p><h1 id="gateTitle">Cormyr Field Atlas</h1><p id="gateText" role="status">Opening your campaign…</p><form id="loginForm" hidden>
-<label>Username<input required type="text" id="loginName" autocapitalize="none" spellcheck="false" autocomplete="username"></label>
-<label>Password<input required type="password" id="loginPassword" autocomplete="current-password"></label>
-<button type="submit" class="btn primary" id="loginSubmit">Sign in</button>
-<a href="./invite.html">Use a code from your DM</a>
+<label id="playerLabel">Player name<select id="playerName" required><option value="">Select your name</option></select></label>
+<label id="manualLabel" hidden>Account<input type="text" id="loginName" autocapitalize="none" spellcheck="false" autocomplete="username"></label>
+<label><span id="passwordLabel">Password</span><input type="password" id="loginPassword" autocomplete="current-password"></label>
+<div class="btnrow"><button type="submit" class="btn primary" id="loginSubmit">Enter atlas</button><button type="button" class="btn" id="loginMode">DM or existing account</button></div>
 </form><div id="gateActions"></div></div></section>
 <main hidden>
   <aside id="sidebar" aria-label="Atlas tools"><div id="panel"></div></aside>
@@ -33,11 +33,10 @@
 </main>
 <dialog id="notesDialog"><div class="dialogHead"><div><p class="overline">Cartography</p><h2>Atlas notes</h2></div><button id="closeNotes" aria-label="Close notes" class="iconbutton"><i data-icon="x"></i></button></div><div id="notesBody"></div></dialog>
 <dialog id="referenceDialog" class="mapReference"><div class="dialogHead"><div><p class="overline">1353 DR · Dungeon Master</p><h2>Map B reference</h2></div><button id="closeReference" class="iconbutton" aria-label="Close map reference"><i data-icon="x"></i></button></div><div class="basemap referenceTabs"><button id="showKey">Key &amp; houses</button><button id="showSheet">Complete sheet</button></div><div id="referenceContent"></div></dialog>
-<dialog id="entryDialog"><div class="dialogHead"><div><p class="overline" id="entryKind"></p><h2 id="entryTitle"></h2></div><button id="closeEntry" class="iconbutton" aria-label="Close DM entry"><i data-icon="x"></i></button></div><div id="entryBody"></div></dialog>
-<dialog id="campaignDialog"><div class="dialogHead"><h2 id="campaignTitle">Campaign</h2><button class="iconbutton" id="closeCampaign" aria-label="Close campaign settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
+<dialog id="campaignDialog"><div class="dialogHead"><div><button class="backbtn" id="campaignBack" hidden type="button">← Back</button><h2 id="campaignTitle">Campaign</h2></div><button class="iconbutton" id="closeCampaign" aria-label="Close campaign settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
 {"imports":{"./config.js":"./config.js?v=cf51181"}}
 </script>
-<script type="module" src="./app.js?v=top-down-map"></script>
+<script type="module" src="./app.js?v=campaign-management"></script>
 </body></html>

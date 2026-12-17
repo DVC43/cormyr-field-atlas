@@ -9,9 +9,6 @@ export class MapRenderer {
     this.catalog = catalog;
     this.layers = {forms: false, contour: false};
     this.overlays = [];
-    for (const layer of catalog.layers) {
-      this.layers[layer.id] = !layer.id.endsWith('-labels');
-    }
     this.cam = {x: world.w / 2, y: world.h / 2, zoom: 1};
 
     const deviceLimit = matchMedia('(max-width:690px)').matches ? 2560 : 4096;
@@ -44,9 +41,6 @@ export class MapRenderer {
     }
     if (this.layers.forms) draw(this.images.forms);
     if (this.layers.contour) draw(this.images.contour);
-    for (const layer of this.catalog.layers) {
-      if (this.layers[layer.id]) draw(this.images[layer.id]);
-    }
   }
 
   resize(w, h, dpr) {

@@ -1,20 +1,19 @@
-import {accountLabel, signInAccount} from './usernames.js';
-import {World,MODES,clamp,lengthOf,hours,segDistance} from './world.js';
+import {accountLabel} from './usernames.js';
+import {World,MODES,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
-import {searchPlaces} from './map-b.js';
-import {db,configured,campaign,categories,glyphs,visibleSites,assetURL,fileBlob,isDM,checked,change,loadRecords,currentMember,journalData} from './campaign.js';
-import {settings,editSite,seedInput,signOut} from './campaign-panel.js?v=player-codes-1';
+import {showLogin} from './players.js';
+import {db,configured,campaign,assetURL,fileBlob,isDM,change,loadRecords,currentMember,journalData} from './campaign.js';
+import {settings,seedInput,signOut} from './campaign-panel.js';
 const $=id=>document.getElementById(id),ic=window.atlasIcon;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const validUrl=s=>{try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)?u.href:null}catch{return null}};
 function linkedNotes(s){let html='',pos=0;const re=/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>]+)/g;for(const match of s.matchAll(re)){html+=esc(s.slice(pos,match.index));const dest=match[2]||match[3],url=validUrl(dest);html+=url?'<a rel="noopener noreferrer" target="_blank" href="'+esc(url)+'">'+esc(match[1]||dest)+'</a>':esc(match[0]);pos=match.index+match[0].length}return html+esc(s.slice(pos))}
 const canvas=$('vectors'),vp=$('viewport'),panel=$('panel'),overlay=canvas.getContext('2d');
-let catalog, directory, searchIndex = [], inspectedEntry = null;
+let catalog;
 const artCache = new Map();
 const openSections = new Set();
-const retiredOverlays = new Set(['rivers', 'roads', 'regional-borders', 'kingdom-borders']);
 const layerIcons = {
-  symbols:'pin',forms:'mountain',contour:'contour'
+  forms:'mountain',contour:'contour'
 };
 function switchRow(key, text) {
   return '<button role="switch" aria-checked="'+Boolean(view?.layers[key])+'" class="layerRow" data-layer="'+esc(key)+'">'+
@@ -22,17 +21,17 @@ function switchRow(key, text) {
 }
 function layerSection() {
   if (!catalog || !view) return '';
-  const summary=(id,title,content,extra='')=>'<details data-section="'+id+'" '+(openSections.has(id)?'open':'')+'><summary>'+esc(title)+extra+'</summary><div class="subLayers">'+content+'</div></details>';
-  return '<section class="section mapSettings"><div class="headingPair"><h3>Cartography</h3>'+(isDM()?'<button class="keyButton" data-act="mapKey">'+ic('book')+'Map key</button>':'')+'</div>'+
-    catalog.layers.map(l=>switchRow(l.id,l.title)).join('')+
-    summary('features','Map entries',Object.entries(categories).map(([k,v])=>switchRow(k,v)).join('')+switchRow('names','Names'))+
-    (view.overlays?.length?summary('art','Campaign artwork',view.overlays.map(a=>switchRow(a.id,a.name)).join('')):'')+
-    '</section><section class="section terrainSection"><h3>Read the terrain</h3>'+
+  const summary=(id,title,content)=>'<details data-section="'+id+'" '+(openSections.has(id)?'open':'')+'><summary>'+esc(title)+'</summary><div class="subLayers">'+content+'</div></details>';
+  const controls=view.overlays.length?summary('art','Campaign artwork',view.overlays.map(a=>switchRow(a.id,a.name)).join('')):'';
+  const mapKey=isDM()?'<button class="keyButton" data-act="mapKey">'+ic('book')+'Map key</button>':'';
+  const cartography=(controls||mapKey)?'<section class="section mapSettings"><div class="headingPair"><h3>Cartography</h3>'+mapKey+'</div>'+controls+'</section>':'';
+  return cartography+'<section class="section terrainSection"><h3>Read the terrain</h3>'+
     switchRow('forms','Landform bands')+switchRow('contour','Elevation contours')+
     (view.layers.forms?'<div class="legendGrid formLegend">'+[['Lowlands','#dbd29e'],['Foothills','#ce9b58'],['Mountains','#9a7d86'],['Escarpments','#a95435']].map(([n,c])=>'<span class="legendItem"><i class="legendSwatch" style="background:'+c+'"></i>'+n+'</span>').join('')+'</div>':'')+
-    '<p class="metaNote">Click a symbol for its campaign entry. Click open ground for biome and inferred elevation.</p></section>';
+    '<p class="metaNote">Click open ground for biome and inferred elevation.</p></section>';
 }
-let world,view,screen='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,inspectPoint=null,hover=null,storageIssue='',journal={markers:[],routes:[],notes:[]},draftStats=null;
+let world,view,screen='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,inspectPoint=null,hover=null,journal={markers:[],routes:[],notes:[]},draftStats=null;
+const canEditJournal=item=>!campaign.preview && (isDM() || item?.owner_id===campaign.user?.id);
 const isMobile=()=>matchMedia('(max-width:690px)').matches;
 function mobilePanel(on){document.body.classList.toggle('showPanel',on&&isMobile());$('toolsBtn').setAttribute('aria-expanded',String(on&&isMobile()))}
 function notify(msg){const el=$('toast');el.textContent=msg;el.hidden=false;clearTimeout(notify.t);notify.t=setTimeout(()=>el.hidden=true,2800)}
@@ -40,6 +39,7 @@ async function saveItem(type,item,remove=false){
  if(campaign.preview){notify('Return to DM view to edit the campaign.');return false}
  try{
    const prior=item.version?item:null;
+   if(prior&&!canEditJournal(prior))throw new Error('Only the author or DM may change this entry.');
    const data=remove?null:journalData(type,item);
    await change('atlas_journal',remove?{}:prior?{data}:{id:item.id,kind:type,data},prior,remove);
    await refreshCampaign();return true;
@@ -50,7 +50,7 @@ function iconBtn(id,icon,label,css=''){return '<button class="btn '+css+'" data-
 function toolBtn(id,icon,label,primary=false){return '<button class="btn '+(primary?'primary':'')+'" data-act="'+id+'">'+ic(icon)+esc(label)+'<span class="chev">'+ic('chevron')+'</span></button>'}
 const mobileClose='<button class="iconbutton mobileClose" aria-label="Close atlas tools" data-act="hide">'+ic('x')+'</button>';
 function editHead(title,text,back='Atlas'){return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+back+'</button><h2>'+esc(title)+'</h2>'+(text?'<p class="hint">'+esc(text)+'</p>':'')+'</div>'}
-function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><h1>Cormyr</h1><div class="regionMeta"><span class="era">c. 1353 DR</span><span>'+(isDM()?'DM field atlas':campaign.preview?'Player preview':'Player field atlas')+' · Map B</span></div><div class="finder"><label for="findPlace" class="sr">Find a place</label><span class="finderIcon">⌕</span><input id="findPlace" autocomplete="off" placeholder="Find a settlement, site, or region…" aria-controls="found"><div id="found" hidden></div></div></div>'}
+function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><h1>Cormyr</h1><div class="regionMeta"><span class="era">c. 1353 DR</span><span>'+(isDM()?'DM field atlas':campaign.preview?'Player preview':'Player field atlas')+' · Map B</span></div></div>'}
 function getSelected(){return selected?journal[selected.type].find(r=>r.id===selected.id):null}
 function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';canvas.classList.toggle('drawing',!!action)}
 function renderPanel(){
@@ -58,14 +58,14 @@ function renderPanel(){
  const jt=screen==='journal'||screen==='detail';for(const [id,active] of [['atlasTab',!jt],['journalTab',jt]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active))}
  if(screen==='atlas'){
   panel.innerHTML=regionHead()+'<section class="section campaignTools"><h3>Campaign tools</h3><div class="toolBtns">'+
-    (campaign.preview?'<p class="hint">Previewing the map available to an invited player.</p>':toolBtn('newRoute','route','Trace a route',true)+toolBtn('newMarker','pin','Add a marker'))+'</div></section>'+layerSection();
+    (campaign.preview?'<p class="hint">Previewing the map available to a player.</p>':toolBtn('newRoute','route','Trace a route',true)+toolBtn('newMarker','pin','Add a marker'))+'</div></section>'+layerSection();
  }
  else if(screen==='journal'){
-   let html=editHead('Field journal',isDM()?'Campaign entries from you and your players.':'Your entries are saved to this campaign.');
+   let html=editHead('Field journal',isDM()?'Campaign entries from you and your players.':'Read the party’s entries and edit your own.');
    for(const [type,title,icon,act] of [['markers','Markers','pin','newMarker'],['routes','Routes','route','newRoute'],['notes','Notes','book','newNote']]){
      html+='<section class="section"><h3>'+title+'</h3>';
      if(!journal[type].length)html+='<p class="hint empty">No saved '+type+' yet.</p>';
-     for(const item of journal[type])html+='<button class="savedRow" data-open="'+type+'" data-id="'+esc(item.id)+'">'+ic(icon)+'<span>'+esc(item.name)+'<small>'+esc(isDM()?accountLabel(item.owner_email):type==='routes'?lengthOf(item.points).toFixed(1)+' mi':title)+'</small></span>'+ic('chevron')+'</button>';
+     for(const item of journal[type])html+='<button class="savedRow" data-open="'+type+'" data-id="'+esc(item.id)+'">'+ic(icon)+'<span>'+esc(item.name)+'<small>'+esc(accountLabel(item.owner_email))+(type==='routes'?' · '+lengthOf(item.points).toFixed(1)+' mi':'')+'</small></span>'+ic('chevron')+'</button>';
      html+=(campaign.preview?'':'<div class="btnrow">'+iconBtn(act,'plus',{markers:'Add marker',routes:'Trace route',notes:'Write note'}[type])+'</div>')+'</section>';
    }
    panel.innerHTML=html;
@@ -78,7 +78,12 @@ function renderPanel(){
  else if(screen==='detail'){const item=getSelected();if(!item){setScreen('journal');return}const route=selected.type==='routes';let html=editHead(route?'Saved route':selected.type==='notes'?'Journal note':'Saved marker','', 'Field journal')+'<div class="editor"><h3 class="coverName">'+esc(item.name)+'</h3>';
   if(route){const stats=world.estimate(item.points,item.mode,item.pace);html+='<p class="hint">'+esc(MODES[item.mode].name)+' · '+esc(item.pace)+' mph</p>'+statsBox(stats,item.points,item.mode)}
   else{if(selected.type==='markers'){const site=world.inspect(item.point);html+='<p class="hint">'+esc(site.name)+(site.z===null?'':' · ≈ '+feet(site.z)+' ft')+'</p>'}if(item.note)html+='<p class="noteText">'+linkedNotes(item.note)+'</p>';if(validUrl(item.url))html+='<p><a href="'+esc(validUrl(item.url))+'" target="_blank" rel="noopener noreferrer">'+ic('link')+' Open reference</a></p>'}
-  panel.innerHTML=html+'<div class="btnrow">'+iconBtn('edit','edit','Edit')+(selected.type==='markers'?iconBtn('moveSaved','crosshair','Move'):'')+(selected.type==='notes'?'':iconBtn('locate','fit','Locate'))+'</div><hr class="divider"><div class="btnrow">'+iconBtn('remove','trash','Delete','danger')+'</div><div id="confirmBox" hidden><p class="warn">Delete this '+(route?'route':selected.type==='notes'?'note':'marker')+' from this journal?</p><div class="btnrow">'+iconBtn('deleteYes','trash','Delete','danger')+iconBtn('deleteNo','x','Keep')+'</div></div></div>';if(route)drawProfile(world.estimate(item.points,item.mode,item.pace).profile)
+  const locate=selected.type==='notes'?'':iconBtn('locate','fit','Locate');
+  html+='<p class="hint">'+esc(accountLabel(item.owner_email))+(canEditJournal(item)?'':' · Read only')+'</p>';
+  if(canEditJournal(item)){
+    html+='<div class="btnrow">'+iconBtn('edit','edit','Edit')+(selected.type==='markers'?iconBtn('moveSaved','crosshair','Move'):'')+locate+'</div><hr class="divider"><div class="btnrow">'+iconBtn('remove','trash','Delete','danger')+'</div><div id="confirmBox" hidden><p class="warn">Delete this entry from the journal?</p><div class="btnrow">'+iconBtn('deleteYes','trash','Delete','danger')+iconBtn('deleteNo','x','Keep')+'</div></div>';
+  }else html+=locate;
+  panel.innerHTML=html+'</div>';if(route)drawProfile(world.estimate(item.points,item.mode,item.pace).profile)
  }
  panel.querySelectorAll('form button[data-act]').forEach(b=>b.type='button');updatePrompt();
 }
@@ -106,33 +111,6 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if
 });
 function workspaceTab(next){if(!world)return;if(next==='atlas'&&['marker','route'].includes(screen)&&isMobile()){mobilePanel(true);return}if(screen!==next)setScreen(next);mobilePanel(true)}
 $('atlasTab').onclick=()=>workspaceTab('atlas');$('journalTab').onclick=()=>workspaceTab('journal');$('toolsBtn').onclick=()=>mobilePanel(true);
-function entryTitle(entry) {
-  const base=entry.periodName || entry.name;
-  return entry.variant ? base+' · '+entry.variant : base;
-}
-function entryKind(entry) {
-  return String(entry.kind || 'Mapped feature').replace(/^./, c=>c.toUpperCase());
-}
-function locateFeature(i){
-  const entry=searchIndex[i];
-  if(!entry)return;
-  const p=entry.point;
-  view.cam.x=p[0];view.cam.y=p[1];view.cam.zoom=Math.max(view.cam.zoom,2.5);
-  $('found').hidden=true;$('findPlace').value=entryTitle(entry);mobilePanel(false);inspect(p,entry);invalidate();
-}
-panel.addEventListener('input',e=>{
- if(e.target.id!=='findPlace'||!world)return;
- const rows=searchPlaces(searchIndex,e.target.value),box=$('found');
- box.hidden=!e.target.value.trim();
- box.innerHTML=rows.length?rows.map(({entry,i})=>'<button type="button" data-find="'+i+'">'+esc(entryTitle(entry))+'<small>'+esc(entryKind(entry))+'</small></button>').join(''):'<p class="hint">No matching places.</p>';
-});
-panel.addEventListener('keydown',e=>{
- if(e.target.id!=='findPlace')return;
- if(e.key==='Escape')$('found').hidden=true;
- if(e.key==='Enter'){const [hit]=searchPlaces(searchIndex,e.target.value);if(hit){e.preventDefault();locateFeature(hit.i)}}
- if(e.key==='ArrowDown')$('found').querySelector('button')?.focus();
-});
-panel.addEventListener('click',e=>{const btn=e.target.closest('[data-find]');if(btn)locateFeature(Number(btn.dataset.find))});
 function invalidate(background=true){bgDirty||=background;if(!view||queued)return;queued=true;requestAnimationFrame(()=>{queued=false;if(bgDirty){view.draw();bgDirty=false}drawOverlay();updateMapChrome()})}
 function sizeMap(){if(!view)return;const {width,height}=vp.getBoundingClientRect();if(!width||!height)return;const dpr=Math.min(devicePixelRatio||1,2);view.resize(width,height,dpr);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);if(firstSize){view.home(true);firstSize=false}invalidate()}
 function drawPath(points,color,width,dash=[]){if(points.length<2)return;const c=overlay;c.beginPath();c.lineJoin='round';c.lineCap='round';c.lineWidth=width;c.strokeStyle=color;c.setLineDash(dash);
@@ -140,7 +118,7 @@ function drawPath(points,color,width,dash=[]){if(points.length<2)return;const c=
  for(let i=1;i<points.length;i++)c.lineTo(...view.project(...points[i]));
  c.stroke();c.setLineDash([])}
 function pin(point,active){const [x,y]=view.project(...point),c=overlay;c.save();c.translate(x,y);c.fillStyle=active?'#a95630':'#365a47';c.strokeStyle='#fff6d7';c.lineWidth=1.7;c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-2,-5,-8,-9,-8,-14);c.arc(0,-14,8,Math.PI,2*Math.PI);c.bezierCurveTo(8,-9,2,-5,0,0);c.fill();c.stroke();c.beginPath();c.arc(0,-14,2.3,0,Math.PI*2);c.fillStyle='#f7e5b9';c.fill();c.restore()}
-function drawOverlay(){const c=overlay;c.setTransform(view.dpr,0,0,view.dpr,0,0);c.clearRect(0,0,view.w,view.h);drawSites(c);for(const r of journal.routes){if(screen==='route'&&r.id===draft.id)continue;const sel=selected?.id===r.id;c.globalAlpha=sel?1:.8;drawPath(r.points,'#faf3d5',sel?5:3.8);drawPath(r.points,sel?'#aa4e2b':'#81523b',sel?2.6:1.9,[6,3])}c.globalAlpha=1;
+function drawOverlay(){const c=overlay;c.setTransform(view.dpr,0,0,view.dpr,0,0);c.clearRect(0,0,view.w,view.h);for(const r of journal.routes){if(screen==='route'&&r.id===draft.id)continue;const sel=selected?.id===r.id;c.globalAlpha=sel?1:.8;drawPath(r.points,'#faf3d5',sel?5:3.8);drawPath(r.points,sel?'#aa4e2b':'#81523b',sel?2.6:1.9,[6,3])}c.globalAlpha=1;
  if(screen==='route'){drawPath(draft.points,'#fff2c5',5);drawPath(draft.points,'#a84c28',2.8);if(hover&&draft.points.length&&action==='route')drawPath([draft.points.at(-1),hover],'#824a35',1.5,[4,4]);for(const p of draft.points){const [x,y]=view.project(...p);c.beginPath();c.arc(x,y,4,0,2*Math.PI);c.fillStyle='#ac5734';c.fill();c.strokeStyle='#fff9df';c.lineWidth=1.6;c.stroke()}}
  for(const m of journal.markers)if(!(screen==='marker'&&draft.id===m.id))pin(m.point,selected?.id===m.id);if(screen==='marker'&&draft.point)pin(draft.point,true);
  if(inspectPoint){const [x,y]=view.project(...inspectPoint);c.strokeStyle='#294f42';c.fillStyle='#fff4d8';c.lineWidth=1.5;c.beginPath();c.arc(x,y,4,0,Math.PI*2);c.fill();c.stroke()}
@@ -149,49 +127,21 @@ function updateMapChrome(){const s=view.scale;const candidates=[.5,1,2,5,10,20,2
  if(hover){const b=world.surface(...hover)||'Terrain';$('readout').querySelector('span').textContent=b+' · ≈ '+feet(world.z(...hover))+' ft'}else $('readout').querySelector('span').textContent='Click terrain to inspect';
  const card=$('pointerCard');card.hidden=!inspectPoint;if(inspectPoint){const [x,y]=view.project(...inspectPoint);if(x<0||x>view.w||y<0||y>view.h){card.hidden=true;return}card.style.left=clamp(x+12,6,view.w-220)+'px';card.style.top=clamp(y-70,65,view.h-(card.offsetHeight||88)-13)+'px'}
 }
-function inspect(p,entry=null){
- inspectPoint=p;inspectedEntry=entry;
- const site=world.inspect(p),name=entry?entryTitle(entry):site.name;
- const dm=Boolean(entry);
- const detail = dm ? '<button class="backbtn" id="openDM">'+ic('book')+'Read entry</button>' : '';
+function inspect(p){
+ inspectPoint=p;
+ const site=world.inspect(p);
  $('pointerCard').innerHTML='<button class="iconbutton" id="dismissInspect" aria-label="Close terrain inspection">'+ic('x')+'</button>'+
-   (dm?'<p class="cardKind">'+esc(entryKind(entry))+'</p>':'')+'<strong>'+esc(name)+'</strong>'+
-   '<p class="hint">'+esc(world.surface(...p))+' · ≈ '+feet(site.z)+' ft</p><hr><div class="inspectorActions">'+detail+
+   '<strong>'+esc(site.name)+'</strong>'+
+   '<p class="hint">'+esc(world.surface(...p))+' · ≈ '+feet(site.z)+' ft</p><hr><div class="inspectorActions">'+
    (campaign.preview?'':'<button class="backbtn" id="pinInspect">'+ic('pin')+'Mark this location</button>')+'</div>';
- $('dismissInspect').onclick=()=>{inspectPoint=null;inspectedEntry=null;invalidate(false)};
- if($('openDM'))$('openDM').onclick=()=>openEntry(entry);
- if($('pinInspect'))$('pinInspect').onclick=()=>{const point=inspectPoint;start('marker');draft.point=point;if(entry)draft.name=entryTitle(entry);action=null;renderPanel();mobilePanel(true);invalidate(false)};
+ $('dismissInspect').onclick=()=>{inspectPoint=null;invalidate(false)};
+ if($('pinInspect'))$('pinInspect').onclick=()=>{const point=inspectPoint;start('marker');draft.point=point;action=null;renderPanel();mobilePanel(true);invalidate(false)};
  invalidate(false);
 }
-function drawSites(ctx){
- ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
- for(const entry of searchIndex){
-   if(!view.layers[entry.category])continue;
-   const [x,y]=view.project(...entry.point);
-   if(x< -80||x>view.w+80||y< -12||y>view.h+12)continue;
-   ctx.font='bold 15px Georgia, serif';ctx.lineWidth=2.5;ctx.strokeStyle='#fff4da';ctx.fillStyle=entry.symbol==='ruin'?'#873e29':'#25392f';
-   const key=catalog.symbolKey,slot=key?.keys.indexOf(entry.symbol)??-1;
-   if(slot>=0 && view.images.symbolKey){
-    const size=clamp(20*view.scale/catalog.unitsPerMile,10,55);
-    ctx.drawImage(view.images.symbolKey,slot*40,0,40,40,x-size/2,y-size/2,size,size);
-   }else{const glyph=glyphs[entry.symbol]||'●';ctx.strokeText(glyph,x,y);ctx.fillText(glyph,x,y)}
-   if(view.layers.names){ctx.font='13px Georgia, serif';ctx.strokeText(entry.name,x,y-13);ctx.fillText(entry.name,x,y-13)}
- }
- ctx.restore();
-}
-function hitSourceFeature(sx,sy){
- let best=null,distance=13;
- for(const e of searchIndex){
-  if(!view.layers[e.category])continue;
-  const [x,y]=view.project(...e.point),d=Math.hypot(sx-x,sy-y);
-  if(d<distance){best=e;distance=d}
- }
- return best;
-}
-function activate(sx,sy){if($('found'))$('found').hidden=true;const p=view.worldAt(sx,sy);if(!view.inside(p)){inspectPoint=null;invalidate(false);return}if(action==='route'){syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05)draft.points.push(p);renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
+function activate(sx,sy){const p=view.worldAt(sx,sy);if(!view.inside(p)){inspectPoint=null;invalidate(false);return}if(action==='route'){syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05)draft.points.push(p);renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
  if(action==='place'||action==='move'){syncDraft();draft.point=p;action=null;renderPanel();mobilePanel(true);if(!draft.name)$('itemName').focus();invalidate(false);return}
  for(const m of [...journal.markers].reverse()){const [x,y]=view.project(...m.point);if(Math.hypot(sx-x,sy-y+10)<13){detail('markers',m.id);mobilePanel(true);return}}
- const entry=hitSourceFeature(sx,sy);inspect(entry?.anchor==='symbol'?entry.point:p,entry);
+ inspect(p);
 }
 $('mapPrompt').onclick=()=>{if(isMobile()&&screen==='route')mobilePanel(true)};
 $('plus').onclick=()=>{view?.zoom(1.35);invalidate()};$('minus').onclick=()=>{view?.zoom(1/1.35);invalidate()};$('fit').onclick=()=>{if(view){view.home();inspectPoint=null;invalidate()}};
@@ -215,24 +165,7 @@ async function openReference(tab){
   if(!$('referenceDialog').open)$('referenceDialog').showModal();
  }catch(e){notify(e.message)}
 }
-const originalById=new Map();
-async function openEntry(entry){
- const original=isDM()?originalById.get(entry.id):null;
- $('entryTitle').textContent=entry.name;$('entryKind').textContent=entry.kind;
- const box=$('entryBody');
- box.innerHTML=(entry.player_note?'<p class="noteText">'+linkedNotes(entry.player_note)+'</p>':'<p class="hint">No player-facing description yet.</p>')+
-   (isDM()?'<button id="changeSite" class="btn">Edit site and visibility</button><div id="privateDetails"></div>':'');
- if(!$('entryDialog').open)$('entryDialog').showModal();
- if(!isDM())return;
- $('changeSite').onclick=async()=>{try{await editSite(entry,original,api);$('entryDialog').close()}catch(e){notify(e.message)}};
- const target=$('privateDetails');
- try{
-   const row=checked(await db.from('atlas_dm_notes').select('*').eq('site_id',entry.id).maybeSingle());
-   const note=row?.note??[original?.note,...(original?.fields||[]).map(f=>f.label+' — '+f.text)].filter(Boolean).join('\n\n');
-   target.innerHTML='<h3>DM details</h3><p class="hint">'+(entry.revealed?'Marked for player view':'Unrevealed')+'</p><p class="noteText">'+linkedNotes(note||'No private details yet.')+'</p>';
- }catch(e){target.textContent=e.message}
-}
-for(const id of ['closeEntry','closeReference','closeNotes'])$(id).onclick=()=>$(id).closest('dialog').close();
+for(const id of ['closeReference','closeNotes'])$(id).onclick=()=>$(id).closest('dialog').close();
 $('showKey').onclick=()=>openReference('key');$('showSheet').onclick=()=>openReference('sheet');
 $('aboutBtn').onclick=()=>{
  $('notesBody').innerHTML='<p>Map B depicts Cormyr circa 1353 DR. The illustrated base credits Adam Whitehead (2022). Elevations are inferred.</p><h3>Travel</h3><p>Trace a route at each turn. The atlas calculates base travel from distance and pace, then adjusts for terrain and uphill grade.</p><h3>Field journal</h3><p>Markers, routes, notes, and reference links are saved to your campaign account. The DM can review and edit player entries.</p>';
@@ -253,13 +186,10 @@ async function loadArt(file,prefix='common/'){
 async function refreshLayers() {
  const focused=document.activeElement;
  const selector=focused?.dataset.layer?'[data-layer="'+focused.dataset.layer+'"]':null;
- const query=$('findPlace')?.value;
  const files={};
  if(view.layers.forms)files.forms='landforms.png';
  if(view.layers.contour)files.contour='contours.png';
- for(const layer of catalog.layers)if(view.layers[layer.id])files[layer.id]=layer.file;
  renderPanel();
- if(query&&$('findPlace'))$('findPlace').value=query;
  if(selector)panel.querySelector(selector)?.focus({preventScroll:true});
  let failure=false;
  await Promise.all(Object.entries(files).map(async ([key,file])=>{
@@ -269,13 +199,12 @@ async function refreshLayers() {
  if(failure){if(screen==='atlas')renderPanel();notify('A layer could not load. Select it to retry.')}
  view.compose();invalidate();
 }
-function indexSites(){
- const normalize=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
- searchIndex=visibleSites().map(site=>({...site,anchor:'symbol',terms:[site.name,...(isDM()?originalById.get(site.id)?.aliases||[]:[])].map(normalize)}));
-}
-async function updateArtwork(){
- const entries=campaign.artwork.filter(a=>isDM()||a.revealed);
- const loaded=await Promise.all(entries.map(async a=>({...a,image:await loadArt(a.path,'')})));
+async function updateArtwork(epoch=readEpoch){
+ const entries=campaign.artwork.filter(a=>!a.deleting&&(isDM()||a.revealed));
+ const results=await Promise.allSettled(entries.map(async a=>({...a,image:await loadArt(a.path,'')})));
+ if(epoch!==readEpoch)return;
+ const loaded=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
+ if(loaded.length!==entries.length)notify('An artwork image could not load. Other layers are available.');
  view.overlays=loaded;
  for(const a of loaded)if(view.layers[a.id]===undefined)view.layers[a.id]=true;
 }
@@ -284,16 +213,12 @@ async function refreshCampaign(){
  const epoch=++readEpoch;
  const next=await loadRecords();
  if(epoch!==readEpoch)return;
- Object.assign(campaign,{sites:next.sites,categories:next.groups,artwork:next.art});
- journal=next.journal;indexSites();
+ campaign.artwork=next.art;
+ journal=next.journal;
  if(!view)return;
- await updateArtwork();
+ await updateArtwork(epoch);
  if(epoch!==readEpoch)return;
  view.compose();
- if(inspectedEntry && inspectPoint){
-  const fresh=searchIndex.find(e=>e.id===inspectedEntry.id);
-  if(fresh)inspect(inspectPoint,fresh);else{inspectPoint=null;inspectedEntry=null}
- }
  if(screen==='atlas'||screen==='journal'||screen==='detail')renderPanel();
  invalidate();
 }
@@ -325,25 +250,7 @@ async function boot(){
  if(!configured){gate('The campaign has not been connected yet. The DM can activate it with the Supabase project settings.');return}
  const {data,error}=await db.auth.getSession();if(error)throw error;
  if(!data.session){
-   gate('Sign in with your username and password.');
-   $('loginForm').hidden=false;
-   $('loginForm').onsubmit=async event=>{
-     event.preventDefault();
-     const submit=$('loginSubmit');
-     submit.disabled=true;
-     try{
-       checked(await db.auth.signInWithPassword({
-         email:signInAccount($('loginName').value),
-         password:$('loginPassword').value,
-       }));
-       location.reload();
-     }catch(error){
-       $('gateText').textContent=error.message;
-     }finally{
-       submit.disabled=false;
-     }
-   };
-   return;
+   await showLogin();return;
  }
  db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(campaign.user&&session&&session.user.id!==campaign.user.id))location.reload()});
  const role=await currentMember();
@@ -356,21 +263,13 @@ async function boot(){
   gate('Map B could not be opened. '+err.message);
   if(role==='dm')seedInput($('gateActions'),gate);addGateButton('Retry',()=>location.reload());addGateButton('Sign out',signOut);return;
  }
- catalog.layers=catalog.layers.filter(layer=>!retiredOverlays.has(layer.id));
  if(z.byteLength!==model.cols*model.rows*2||b.byteLength!==model.cols*model.rows||lf.byteLength!==b.byteLength)throw Error('The terrain grid is incomplete.');
- if(isDM()){
-   directory=JSON.parse(await (await fileBlob('dm/index.json')).text());
-   for(const entry of directory.entries)originalById.set(entry.id,entry);
- }
  world=new World(geo,model,new Uint16Array(z),new Uint8Array(b),new Uint8Array(lf));
  await refreshCampaign();
  const files={artwork:catalog.artwork};
- if(catalog.symbolKey)files.symbolKey=catalog.symbolKey.file;
  if(catalog.artworkDetail)files.artworkDetail=catalog.artworkDetail.file;
- for(const layer of catalog.layers)files[layer.id]=layer.file;
  const images=Object.fromEntries(await Promise.all(Object.entries(files).map(async([key,file])=>[key,await loadArt(file)])));
  view=new MapRenderer($('terrain'),world,images,catalog);
- for(const category of Object.keys(categories))view.layers[category]=true;
  await updateArtwork();view.compose();
  $('gate').hidden=true;document.querySelector('main').hidden=false;
  $('load').hidden=true;$('campaignBtn').hidden=false;
