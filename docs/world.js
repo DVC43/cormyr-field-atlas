@@ -2,10 +2,9 @@ export const BIOMES=['Open lowland','Woodland','Moorland','Marsh','Foothills','M
 export const MODES={walk:{name:'On foot',pace:3},ride:{name:'Horseback',pace:5},boat:{name:'Boat',pace:4}};
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function segDistance(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;const t=l?clamp(((x-a[0])*dx+(y-a[1])*dy)/l,0,1):0;return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)}
-function contains(x,y,pts){let inside=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [ax,ay]=pts[i],[bx,by]=pts[j];if((ay>y)!==(by>y)&&x<(bx-ax)*(y-ay)/(by-ay)+ax)inside=!inside}return inside}
 export class World{
- constructor(geo,model,elev,biomes,landforms){this.landforms=landforms;this.geo=geo;this.model=model;this.w=model.width;this.h=model.height;this.cols=model.cols;this.rows=model.rows;this.elev=elev;this.biomes=biomes;this.feats=geo.features;this.grid=new Map();
-   for(const f of this.feats){if(!['road','trail','river'].includes(f.kind))continue;for(let i=1;i<f.points.length;i++){const a=f.points[i-1],b=f.points[i];const box=[Math.min(a[0],b[0])-2,Math.min(a[1],b[1])-2,Math.max(a[0],b[0])+2,Math.max(a[1],b[1])+2];for(let y=Math.floor(box[1]/8);y<=Math.floor(box[3]/8);y++)for(let x=Math.floor(box[0]/8);x<=Math.floor(box[2]/8);x++){const k=x+','+y;if(!this.grid.has(k))this.grid.set(k,[]);this.grid.get(k).push({a,b,f})}}}
+ constructor(geo,model,elev,biomes,landforms){this.landforms=landforms;this.w=model.width;this.h=model.height;this.cols=model.cols;this.rows=model.rows;this.elev=elev;this.biomes=biomes;this.grid=new Map();
+   for(const f of geo.features){if(!['road','trail','river'].includes(f.kind))continue;for(let i=1;i<f.points.length;i++){const a=f.points[i-1],b=f.points[i];const box=[Math.min(a[0],b[0])-2,Math.min(a[1],b[1])-2,Math.max(a[0],b[0])+2,Math.max(a[1],b[1])+2];for(let y=Math.floor(box[1]/8);y<=Math.floor(box[3]/8);y++)for(let x=Math.floor(box[0]/8);x<=Math.floor(box[2]/8);x++){const k=x+','+y;if(!this.grid.has(k))this.grid.set(k,[]);this.grid.get(k).push({a,b,f})}}}
  }
  inside(x,y){return x>=0&&y>=0&&x<=this.w&&y<=this.h}
  coord(x,y){return [clamp(x/this.w*(this.cols-1),0,this.cols-1),clamp(y/this.h*(this.rows-1),0,this.rows-1)]}
@@ -14,10 +13,8 @@ export class World{
  form(x,y){const [a,b]=this.coord(x,y);return this.landforms[Math.round(b)*this.cols+Math.round(a)]}
  surface(x,y){const b=this.biome(x,y),f=this.form(x,y);const form={0:"Lowland",4:"Foothills",5:"Mountain",8:"Escarpment"}[f];return form&&![0,4,5,6,7,8].includes(b)?BIOMES[b]+" · "+form.toLowerCase():BIOMES[b]}
  near(x,y){const matches={};for(const e of this.grid.get(Math.floor(x/8)+','+Math.floor(y/8))||[]){const d=segDistance(x,y,e.a,e.b);if(!matches[e.f.kind]||d<matches[e.f.kind].d)matches[e.f.kind]={d,f:e.f}}return matches}
- inspect(p){if(!this.inside(...p))return {name:"Outside Map B",biome:"Outside Map B",z:null};const [x,y]=p,b=this.biome(x,y);let f=this.feats.filter(f=>f.kind==='place'&&Math.hypot(x-f.points[0][0],y-f.points[0][1])<2).sort((a,b)=>Math.hypot(x-a.points[0][0],y-a.points[0][1])-Math.hypot(x-b.points[0][0],y-b.points[0][1]))[0];
-  if(!f)f=this.feats.find(f=>['island','wood','marsh','moor','desert'].includes(f.kind)&&contains(x,y,f.points));
-  if(!f){let d=5;for(const ridge of this.feats.filter(f=>['ridge','scarp'].includes(f.kind))){for(let i=1;i<ridge.points.length;i++){let m=segDistance(x,y,ridge.points[i-1],ridge.points[i]);if(m<d){d=m;f=ridge}}}}
-  return {name:f?.name||BIOMES[b],biome:BIOMES[b],z:this.z(x,y)}
+ inspect(p){if(!this.inside(...p))return {name:"Outside Map B",biome:"Outside Map B",z:null};
+  return {name:this.surface(...p),z:this.z(...p)}
  }
  estimate(points,mode,pace){let distance=0,adjustment=0,unmatched=0,outside=0,ascent=0;const profile=[];
   if(points.length)profile.push([0,this.z(...points[0])]);
