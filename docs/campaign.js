@@ -4,7 +4,9 @@ export const configured = /^https:\/\//.test(supabaseUrl) && Boolean(publishable
 export const db = configured ? window.supabase.createClient(supabaseUrl, publishableKey) : null;
 export const campaign = {user:null, role:null, preview:false, sites:[], categories:[], artwork:[], members:[]};
 export const isDM = () => campaign.role === 'dm' && !campaign.preview;
-export const categories = {settlements:'Settlements',sites:'Other sites',regions:'Regions',waters:'Waterways',routes:'Roads and trails',borders:'Borders'};
+export const categories = {settlements:'Settlements',sites:'Other sites',regions:'Regions'};
+// Original map imports also contain categories retired from the viewer.
+const storedCategories = new Set([...Object.keys(categories), 'waters', 'routes', 'borders']);
 export const symbols = {site:'Village',town:'Town',independent:'Independent city',large:'City','city-state':'City-state',capital:'Capital',ruin:'Ruin',fort:'Fortress',mountain:'Mountain',lair:'Lair',inn:'Inn',mine:'Mine',religious:'Religious site',temple:'Temple',magical:'Magical site',shipwreck:'Shipwreck',underdark:'Underdark city',undersea:'Undersea city',waterfall:'Waterfall',regions:'Region',routes:'Route',waters:'Waterway',borders:'Border',sites:'Site',settlements:'Settlement'};
 export const glyphs = {ruin:'⚒',fort:'♜',mountain:'▲',capital:'★',lair:'◆',town:'■',large:'▣',temple:'✦',inn:'⌂',mine:'◇',waterfall:'≈',magical:'✧',shipwreck:'⚓',religious:'✚',regions:'◇',routes:'·',waters:'≈',borders:'·'};
 export function checked(result) {
@@ -15,7 +17,10 @@ export async function rows(table) {
   const data=[];
   for(let offset=0;;offset+=500){
     const key={atlas_categories:'id',atlas_members:'email',atlas_dm_notes:'site_id'}[table]||'id';
-    const part=checked(await db.from(table).select('*').order(key).range(offset,offset+499));
+    let query=db.from(table).select('*');
+    if(table==='atlas_sites')query=query.in('category',Object.keys(categories));
+    if(table==='atlas_categories')query=query.in('id',Object.keys(categories));
+    const part=checked(await query.order(key).range(offset,offset+499));
     data.push(...part);
     if(part.length<500) return data;
   }
@@ -85,7 +90,7 @@ export async function importPlate(fileList,report){
   const seed=files.find(f=>f.path==='sites.json');
   if(!seed||!files.some(f=>f.path==='common/catalog.json')||!files.some(f=>f.path==='dm/index.json'))throw new Error('Choose the extracted folder containing sites.json, common and dm.');
   const sites=JSON.parse(await seed.file.text());
-  if(!Array.isArray(sites)||!sites.length||!sites.every(s=>s.id&&point(s.point)&&Object.hasOwn(categories,s.category)))throw new Error('The site index is invalid.');
+  if(!Array.isArray(sites)||!sites.length||!sites.every(s=>s.id&&point(s.point)&&storedCategories.has(s.category)))throw new Error('The site index is invalid.');
   const assets=files.filter(f=>/^(common|dm)\/[a-zA-Z0-9._-]+$/.test(f.path));
   // Put the catalog last so the initial map becomes available after every dependency exists.
   assets.sort((a,b)=>Number(a.path==='common/catalog.json')-Number(b.path==='common/catalog.json'));

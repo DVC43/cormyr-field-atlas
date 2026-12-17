@@ -14,9 +14,8 @@ export class World{
  form(x,y){const [a,b]=this.coord(x,y);return this.landforms[Math.round(b)*this.cols+Math.round(a)]}
  surface(x,y){const b=this.biome(x,y),f=this.form(x,y);const form={0:"Lowland",4:"Foothills",5:"Mountain",8:"Escarpment"}[f];return form&&![0,4,5,6,7,8].includes(b)?BIOMES[b]+" · "+form.toLowerCase():BIOMES[b]}
  near(x,y){const matches={};for(const e of this.grid.get(Math.floor(x/8)+','+Math.floor(y/8))||[]){const d=segDistance(x,y,e.a,e.b);if(!matches[e.f.kind]||d<matches[e.f.kind].d)matches[e.f.kind]={d,f:e.f}}return matches}
- inspect(p){if(!this.inside(...p))return {name:"Outside Map B",biome:"Outside Map B",z:null};const [x,y]=p,b=this.biome(x,y),near=this.near(x,y);let f=this.feats.filter(f=>f.kind==='place'&&Math.hypot(x-f.points[0][0],y-f.points[0][1])<2).sort((a,b)=>Math.hypot(x-a.points[0][0],y-a.points[0][1])-Math.hypot(x-b.points[0][0],y-b.points[0][1]))[0];
-  if(!f)f=['river','road','trail'].map(k=>near[k]).filter(e=>e&&e.d<.75).sort((a,b)=>a.d-b.d)[0]?.f;
-  if(!f)f=this.feats.find(f=>['island','wood','marsh','moor','lake','sea','desert'].includes(f.kind)&&contains(x,y,f.points));
+ inspect(p){if(!this.inside(...p))return {name:"Outside Map B",biome:"Outside Map B",z:null};const [x,y]=p,b=this.biome(x,y);let f=this.feats.filter(f=>f.kind==='place'&&Math.hypot(x-f.points[0][0],y-f.points[0][1])<2).sort((a,b)=>Math.hypot(x-a.points[0][0],y-a.points[0][1])-Math.hypot(x-b.points[0][0],y-b.points[0][1]))[0];
+  if(!f)f=this.feats.find(f=>['island','wood','marsh','moor','desert'].includes(f.kind)&&contains(x,y,f.points));
   if(!f){let d=5;for(const ridge of this.feats.filter(f=>['ridge','scarp'].includes(f.kind))){for(let i=1;i<ridge.points.length;i++){let m=segDistance(x,y,ridge.points[i-1],ridge.points[i]);if(m<d){d=m;f=ridge}}}}
   return {name:f?.name||BIOMES[b],biome:BIOMES[b],z:this.z(x,y)}
  }
