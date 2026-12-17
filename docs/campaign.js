@@ -63,7 +63,7 @@ export function journalData(kind,data){
   throw new Error('The map coordinates or travel settings are invalid.');
 }
 export async function loadRecords(){
-  const [art,journal]=await Promise.all(['atlas_artwork','atlas_journal'].map(rows));
+  const [art,journal,types,places]=await Promise.all(['atlas_artwork','atlas_journal','atlas_key_types','atlas_places'].map(rows));
   const result={markers:[],routes:[],notes:[]};
   for(const row of journal){
     if(campaign.preview&&!row.player_entry)continue;
@@ -71,12 +71,13 @@ export async function loadRecords(){
     catch{ /* Skip malformed legacy entries so the remaining journal can open. */ }
   }
   art.sort((a,b)=>(a.layer_order??0)-(b.layer_order??0)||a.id.localeCompare(b.id));
-  return {art,journal:result};
+  return {art,journal:result,types,places};
 }
 export async function importPlate(fileList,report){
   const files=[...fileList].map(file=>({file,path:file.webkitRelativePath.split('/').slice(1).join('/')}));
   if(!files.some(f=>f.path==='common/catalog.json'))throw new Error('Choose the extracted folder containing common/catalog.json.');
-  const assets=files.filter(({path})=>/^common\/[a-zA-Z0-9._-]+$/.test(path)||['dm/key.webp','dm/sheet.webp'].includes(path));
+  const names=new Set(['catalog.json','geography.json','model.json','elevation.bin','biomes.bin','landforms.bin','artwork.webp','terrain-detail.svg','contours.png'].map(name=>'common/'+name));
+  const assets=files.filter(({path})=>names.has(path));
   // Put the catalog last so the initial map becomes available after every dependency exists.
   assets.sort((a,b)=>Number(a.path==='common/catalog.json')-Number(b.path==='common/catalog.json'));
   for(const [i,{file,path}] of assets.entries()){
