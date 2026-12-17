@@ -1,3 +1,4 @@
+import {uploadImage,imageTypes} from './media.js';
 import {playerRequest} from './players.js';
 import {accountLabel, playerAccount} from './usernames.js';
 import {db,campaign,checked,change,importPlate,isDM} from './campaign.js';
@@ -69,10 +70,10 @@ function artList(api){
   const layers=campaign.artwork;
   const list=layers.map((art,i)=>{
     const label=art.deleting?'Removal pending':art.revealed?'Players and DM':'DM only';
-    return '<li><div>'+btn('art-'+i,art.name)+'<small>'+label+'</small></div><div class="btnrow">'+
+    return '<li><div>'+btn('art-'+i,art.name)+'<small>'+(i===0?'Base · ':'')+label+'</small></div><div class="btnrow">'+
       (i>0?btn('lower-'+i,'Move down'):'')+(i+1<layers.length?btn('raise-'+i,'Move up'):'')+'</div></li>';
   }).reverse().join('');
-  show('Artwork layers','<p class="hint">The top layer is drawn above the others. Open a layer to change its position, size, or visibility.</p>'+
+  show('Artwork layers','<p class="hint">The lowest visible layer is the base. Transparent areas show the artwork underneath.</p>'+
     btn('addArt','Add artwork')+'<ul class="artStack">'+list+'</ul>',()=>settings(api));
   run('addArt',()=>artEdit(null,api));
   async function move(index,delta){
@@ -90,27 +91,23 @@ function artList(api){
 function artEdit(art,api){
   const coords=[['x','Left offset (%)',0,-100,100],['y','Top offset (%)',0,-100,100],['width','Width (%)',100,.1,300],['height','Height (%)',100,.1,300],['opacity','Opacity (%)',100,0,100]];
   const back=()=>artList(api);
-  const form='<form id="artForm">'+field('artName','Layer name',art?.name||'')+(art?'':'<label>Image file<input required type="file" id="imageFile" accept="image/png,image/jpeg,image/webp"></label>')+'<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+check('artRevealed','Available in player view',art?.revealed)+'<button class="btn primary">Save artwork</button></form>';
+  const form='<form id="artForm">'+field('artName','Layer name',art?.name||'')+'<label>'+(art?'Replace image (optional)':'Image file')+'<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>' +'<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+check('artRevealed','Available in player view',art?.revealed)+'<button class="btn primary">Save artwork</button></form>';
   show(art?'Edit artwork':'Add artwork',(art?.deleting?'':form)+(art?btn('deleteArt',art.deleting?'Finish removing artwork':'Delete artwork'):''),back);
   if(art)run('deleteArt',async()=>{
     if(!art.deleting&&!confirm('Delete '+art.name+' and its image?'))return;
     if(!art.deleting)art=await change('atlas_artwork',{deleting:true,revealed:false},art);
-    checked(await db.storage.from('atlas').remove([art.path]));
+    if(art.path.startsWith('uploads/'))checked(await db.storage.from('atlas').remove([art.path]));
     await change('atlas_artwork',{},art,true);await api.refresh();artList(api);status('Artwork removed.');
   });
   if(art?.deleting)return;
-  let uploaded=null;
   run('artForm',async()=>{
     const fields={name:$('artName').value.trim(),revealed:$('artRevealed').checked};
     for(const [k] of coords)fields[k]=Number($('art-'+k).value)/(k==='opacity'?100:1);
-    if(!art){
-      const file=$('imageFile').files[0],ext={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file?.type];
-      if(!ext||file.size>25*1024*1024)throw new Error('Choose a PNG, JPEG, or WebP up to 25 MB.');
-      const bitmap=await createImageBitmap(file);bitmap.close();
-      if(!uploaded||uploaded.file!==file){const id=crypto.randomUUID(),path='uploads/'+id+'.'+ext;
-        checked(await db.storage.from('atlas').upload(path,file,{contentType:file.type}));uploaded={id,path,file}}
-      Object.assign(fields,{id:uploaded.id,path:uploaded.path});
-    }
-    await change('atlas_artwork',fields,art);await api.refresh();artList(api);status('Artwork saved.');
+    const file=$('imageFile').files[0];
+    if(file)fields.path=await uploadImage(file);
+    if(!art)fields.id=crypto.randomUUID();
+    await change('atlas_artwork',fields,art);
+    if(file&&art?.path.startsWith('uploads/'))await db.storage.from('atlas').remove([art.path]);
+    await api.refresh();artList(api);status('Artwork saved.');
   },'submit');
 }

@@ -1,4 +1,3 @@
-export const BIOMES=['Open lowland','Woodland','Moorland','Marsh','Foothills','Mountain','Fresh water','Inland sea','Escarpment','Desert'];
 export const MODES={walk:{name:'On foot',pace:3},ride:{name:'Horseback',pace:5},boat:{name:'Boat',pace:4}};
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function segDistance(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;const t=l?clamp(((x-a[0])*dx+(y-a[1])*dy)/l,0,1):0;return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy)}
@@ -11,11 +10,7 @@ export class World{
  z(x,y){const [a,b]=this.coord(x,y),i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j,p=j*this.cols+i,q=Math.min(j+1,this.rows-1)*this.cols+i,di=i<this.cols-1?1:0;return ((1-u)*this.elev[p]+u*this.elev[p+di])*(1-v)+((1-u)*this.elev[q]+u*this.elev[q+di])*v}
  biome(x,y){const [a,b]=this.coord(x,y);return this.biomes[Math.round(b)*this.cols+Math.round(a)]}
  form(x,y){const [a,b]=this.coord(x,y);return this.landforms[Math.round(b)*this.cols+Math.round(a)]}
- surface(x,y){const b=this.biome(x,y),f=this.form(x,y);const form={0:"Lowland",4:"Foothills",5:"Mountain",8:"Escarpment"}[f];return form&&![0,4,5,6,7,8].includes(b)?BIOMES[b]+" · "+form.toLowerCase():BIOMES[b]}
  near(x,y){const matches={};for(const e of this.grid.get(Math.floor(x/8)+','+Math.floor(y/8))||[]){const d=segDistance(x,y,e.a,e.b);if(!matches[e.f.kind]||d<matches[e.f.kind].d)matches[e.f.kind]={d,f:e.f}}return matches}
- inspect(p){if(!this.inside(...p))return {name:"Outside Map B",biome:"Outside Map B",z:null};
-  return {name:this.surface(...p),z:this.z(...p)}
- }
  estimate(points,mode,pace){let distance=0,adjustment=0,unmatched=0,outside=0,ascent=0;const profile=[];
   if(points.length)profile.push([0,this.z(...points[0])]);
   for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!length)continue;const n=Math.max(1,Math.ceil(length/.45)),step=length/n;let prev=this.z(...a);

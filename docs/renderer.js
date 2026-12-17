@@ -1,20 +1,19 @@
 import {clamp} from './world.js';
 
 export class MapRenderer {
-  constructor(canvas, world, images, catalog) {
+  constructor(canvas, world) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.world = world;
-    this.images = images;
-    this.catalog = catalog;
-    this.layers = {forms: false, contour: false};
+    this.images = {};
+    this.layers = {contour: false};
     this.overlays = [];
     this.cam = {x: world.w / 2, y: world.h / 2, zoom: 1};
 
     const deviceLimit = matchMedia('(max-width:690px)').matches ? 2560 : 4096;
     this.plate = document.createElement('canvas');
-    this.plate.width = Math.min(images.artwork.naturalWidth, deviceLimit);
-    this.plate.height = Math.round(this.plate.width * catalog.size[1] / catalog.size[0]);
+    this.plate.width = deviceLimit;
+    this.plate.height = Math.round(this.plate.width * world.h / world.w);
   }
 
   compose() {
@@ -25,13 +24,6 @@ export class MapRenderer {
     };
     ctx.clearRect(0, 0, width, height);
     ctx.imageSmoothingQuality = 'high';
-    draw(this.images.artwork);
-    if (this.images.artworkDetail) {
-      const [x, y, w, h] = this.catalog.artworkDetail.bounds;
-      const [left, top] = this.catalog.origin;
-      const sx = width / this.catalog.size[0], sy = height / this.catalog.size[1];
-      ctx.drawImage(this.images.artworkDetail, (x-left)*sx, (y-top)*sy, w*sx, h*sy);
-    }
     for (const art of this.overlays) {
       if (!this.layers[art.id]) continue;
       ctx.save();
@@ -39,7 +31,6 @@ export class MapRenderer {
       ctx.drawImage(art.image, art.x*width/100, art.y*height/100, art.width*width/100, art.height*height/100);
       ctx.restore();
     }
-    if (this.layers.forms) draw(this.images.forms);
     if (this.layers.contour) draw(this.images.contour);
   }
 
