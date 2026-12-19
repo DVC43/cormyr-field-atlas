@@ -1,14 +1,14 @@
+import {copyMode,journey,rates,oldModes,paces,itinerary} from './travel.js';
+import {referenceURL, linkedNotes} from './links.js';
 import {MapKey} from './map-key.js';
 import {accountLabel} from './usernames.js';
-import {World,MODES,clamp,lengthOf,hours} from './world.js';
+import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
 import {showLogin} from './players.js';
 import {db,configured,campaign,assetURL,fileBlob,isDM,change,loadRecords,currentMember,journalData} from './campaign.js';
 import {settings,seedInput,signOut} from './campaign-panel.js';
 const $=id=>document.getElementById(id),ic=window.atlasIcon;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const validUrl=s=>{try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)?u.href:null}catch{return null}};
-function linkedNotes(s){let html='',pos=0;const re=/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<>]+)/g;for(const match of s.matchAll(re)){html+=esc(s.slice(pos,match.index));const dest=match[2]||match[3],url=validUrl(dest);html+=url?'<a rel="noopener noreferrer" target="_blank" href="'+esc(url)+'">'+esc(match[1]||dest)+'</a>':esc(match[0]);pos=match.index+match[0].length}return html+esc(s.slice(pos))}
 const canvas=$('vectors'),vp=$('viewport'),panel=$('panel'),overlay=canvas.getContext('2d');
 let catalog;
 const artCache = new Map();
@@ -23,11 +23,11 @@ function switchRow(key, text) {
 function layerSection() {
   if (!catalog || !view) return '';
   const summary=(id,title,content)=>'<details data-section="'+id+'" '+(openSections.has(id)?'open':'')+'><summary>'+esc(title)+'</summary><div class="subLayers">'+content+'</div></details>';
-  const controls=view.overlays.length?summary('art','Campaign artwork',view.overlays.map(a=>switchRow(a.id,a.name)).join('')):'';
+  const controls=view.overlays.length?summary('art','Map Layers',view.overlays.map(a=>switchRow(a.id,a.name)).join('')):'';
   return '<section class="section"><h3>Cartography</h3><div class="btnrow">'+iconBtn('mapKey','book','Map Key')+iconBtn('mapReference','map','Map Reference')+'</div>'+controls+'</section>'+
     '<section class="section terrainSection"><h3>Read the terrain</h3>'+switchRow('contour','Elevation contours')+'</section>';
 }
-let world,view,screen='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,hover=null,journal={markers:[],routes:[],notes:[]},draftStats=null;
+let world,view,screen='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,hover=null,journal={markers:[],routes:[],notes:[]};
 const canEditJournal=item=>!campaign.preview && (isDM() || item?.owner_id===campaign.user?.id);
 const isMobile=()=>matchMedia('(max-width:690px)').matches;
 function mobilePanel(on){document.body.classList.toggle('showPanel',on&&isMobile());$('toolsBtn').setAttribute('aria-expanded',String(on&&isMobile()))}
@@ -42,7 +42,7 @@ async function saveItem(type,item,remove=false){
    await refreshCampaign();return true;
  }catch(e){notify(e.message);return false}
 }
-function setScreen(next){screen=next;action=null;hover=null;draft=null;selected=null;draftStats=null;renderPanel();invalidate(false)}
+function setScreen(next){screen=next;action=null;hover=null;draft=null;selected=null;renderPanel();invalidate(false)}
 function iconBtn(id,icon,label,css=''){return '<button class="btn '+css+'" data-act="'+id+'">'+ic(icon)+esc(label)+'</button>'}
 function toolBtn(id,icon,label,primary=false){return '<button class="btn '+(primary?'primary':'')+'" data-act="'+id+'">'+ic(icon)+esc(label)+'<span class="chev">'+ic('chevron')+'</span></button>'}
 const mobileClose='<button class="iconbutton mobileClose" aria-label="Close atlas tools" data-act="hide">'+ic('x')+'</button>';
@@ -68,36 +68,108 @@ function renderPanel(){
    panel.innerHTML=html;
  }
  else if(screen==='note'){
-   panel.innerHTML=editHead(draft.id?'Edit note':'Write a note','Saved in your field journal.')+'<form class="editor"><label>Title<input id="itemName" required maxlength="100" value="'+esc(draft.name)+'"></label><label>Journal note<textarea id="annotation" maxlength="10000">'+esc(draft.note)+'</textarea></label><label>Reference link<input id="reference" type="url" value="'+esc(draft.url)+'"></label><div class="btnrow"><button class="btn primary" type="submit">Save note</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
+   panel.innerHTML=editHead(draft.id?'Edit note':'Write a note','Saved in your field journal.')+'<form class="editor"><label>Title<input id="itemName" required maxlength="150" value="'+esc(draft.name)+'"></label><label>Journal note<textarea id="annotation" maxlength="15000">'+esc(draft.note)+'</textarea></label><label>Reference link<input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" value="'+esc(draft.url)+'"></label><div class="btnrow"><button class="btn primary" type="submit">Save note</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
  }
- else if(screen==='marker'){panel.innerHTML=editHead(draft.id?'Edit marker':'Add a marker',draft.point?'Add a name, notes, and links.':'Choose a location on the map.')+'<form class="editor" id="markerForm"><label>Marker name<input id="itemName" required maxlength="100" placeholder="e.g. Old watchtower" value="'+esc(draft.name)+'"></label><label>Annotation<textarea id="annotation" maxlength="10000" placeholder="Campaign notes or links…">'+esc(draft.note)+'</textarea></label><label>Reference link <span class="hint">Optional</span><input id="reference" type="url" maxlength="3000" placeholder="https://…" value="'+esc(draft.url)+'"></label><div class="resultBox"><p class="sectionTitle">Location</p><div class="hint">'+(draft.point?'Position selected':'Awaiting map point')+'</div><div class="btnrow">'+iconBtn('setPosition','crosshair',draft.point?'Move marker':'Choose on map')+'</div></div><div class="btnrow"><button class="btn primary" type="submit" '+(!draft.point?'disabled':'')+'>'+ic('save')+'Save marker</button>'+iconBtn('cancel','x','Cancel')+'</div></form>'}
- else if(screen==='route'){panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','Click each bend. Distance, terrain, and elevation follow the original Map B grid.')+'<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label><div class="fieldrow"><label>Travel mode<select id="mode">'+Object.entries(MODES).map(([k,v])=>'<option value="'+k+'" '+(k===draft.mode?'selected':'')+'>'+v.name+'</option>').join('')+'</select></label><label>Pace (mph)<input type="number" id="pace" min="0.1" max="100" step="0.1" required value="'+esc(draft.pace)+'"></label></div><div class="btnrow">'+iconBtn('traceMap','route','Add points')+('<button class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>')+'</div><div id="routeStats"></div><div class="btnrow"><button id="saveRoute" class="btn primary" type="submit" '+(draft.points.length<2?'disabled':'')+'>'+ic('save')+'Save route</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';updateStats()}
- else if(screen==='detail'){const item=getSelected();if(!item){setScreen('journal');return}const route=selected.type==='routes';let html=editHead(route?'Saved route':selected.type==='notes'?'Journal note':'Saved marker','', 'Field journal')+'<div class="editor"><h3 class="coverName">'+esc(item.name)+'</h3>';
-  if(route){const stats=world.estimate(item.points,item.mode,item.pace);html+='<p class="hint">'+esc(MODES[item.mode].name)+' · '+esc(item.pace)+' mph</p>'+statsBox(stats,item.points,item.mode)}
-  else{if(item.note)html+='<p class="noteText">'+linkedNotes(item.note)+'</p>';if(validUrl(item.url))html+='<p><a href="'+esc(validUrl(item.url))+'" target="_blank" rel="noopener noreferrer">'+ic('link')+' Open reference</a></p>'}
+ else if(screen==='marker'){panel.innerHTML=editHead(draft.id?'Edit marker':'Add a marker',draft.point?'Add a name, notes, and links.':'Choose a location on the map.')+'<form class="editor" id="markerForm"><label>Marker name<input id="itemName" required maxlength="100" placeholder="e.g. Old watchtower" value="'+esc(draft.name)+'"></label><label>Annotation<textarea id="annotation" maxlength="10000" placeholder="Campaign notes or links…">'+esc(draft.note)+'</textarea></label><label>Reference link <span class="hint">Optional</span><input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" placeholder="www.example.com or https://…" value="'+esc(draft.url)+'"></label><div class="resultBox"><p class="sectionTitle">Location</p><div class="hint">'+(draft.point?'Position selected':'Awaiting map point')+'</div><div class="btnrow">'+iconBtn('setPosition','crosshair',draft.point?'Move marker':'Choose on map')+'</div></div><div class="btnrow"><button class="btn primary" type="submit" '+(!draft.point?'disabled':'')+'>'+ic('save')+'Save marker</button>'+iconBtn('cancel','x','Cancel')+'</div></form>'}
+ else if(screen==='route'){panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','Click each bend. Distance, terrain, and elevation follow the original Map B grid.')+ '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+routeFields(draft)+'<div class="btnrow">'+iconBtn('traceMap','route','Add points')+('<button class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>')+'</div><div id="routeStats"></div><div class="btnrow"><button id="saveRoute" class="btn primary" type="submit" '+(draft.points.length<2?'disabled':'')+'>'+ic('save')+'Save route</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';updateStats()}
+ else if(screen==='detail'){const item=getSelected();if(!item){setScreen('journal');return}const route=selected.type==='routes';let stats;let html=editHead(route?'Saved route':selected.type==='notes'?'Journal note':'Saved marker','', 'Field journal')+'<div class="editor"><h3 class="coverName">'+esc(item.name)+'</h3>';
+  if(route){stats=estimate(item);html+='<p class="hint">'+esc(item.journey?.profile.name||oldModes[item.mode])+' · '+number(item.pace)+' mph</p>'+routeResults(stats,item)}
+
+  else{if(item.note)html+='<p class="noteText">'+linkedNotes(item.note,esc)+'</p>';if(referenceURL(item.url))html+='<p><a href="'+esc(referenceURL(item.url))+'" target="_blank" rel="noopener noreferrer">'+ic('link')+' Open reference</a></p>'}
   const locate=selected.type==='notes'?'':iconBtn('locate','fit','Locate');
   html+='<p class="hint">'+esc(accountLabel(item.owner_email))+(canEditJournal(item)?'':' · Read only')+'</p>';
   if(canEditJournal(item)){
     html+='<div class="btnrow">'+iconBtn('edit','edit','Edit')+(selected.type==='markers'?iconBtn('moveSaved','crosshair','Move'):'')+locate+'</div><hr class="divider"><div class="btnrow">'+iconBtn('remove','trash','Delete','danger')+'</div><div id="confirmBox" hidden><p class="warn">Delete this entry from the journal?</p><div class="btnrow">'+iconBtn('deleteYes','trash','Delete','danger')+iconBtn('deleteNo','x','Keep')+'</div></div>';
   }else html+=locate;
-  panel.innerHTML=html+'</div>';if(route)drawProfile(world.estimate(item.points,item.mode,item.pace).profile)
+  panel.innerHTML=html+'</div>';if(route)drawProfile(stats.profile)
  }
  panel.querySelectorAll('form button[data-act]').forEach(b=>b.type='button');updatePrompt();
 }
 const feet=n=>(Math.round(n/25)*25).toLocaleString('en-US');
-function statsBox(s,points,mode){return '<div class="resultBox"><p class="sectionTitle">Journey estimate</p><div class="metric"><span>Distance</span><b>'+s.distance.toFixed(1)+' mi</b></div><div class="metric"><span>Base travel</span><b>'+hours(s.base)+'</b></div><div class="metric"><span>Terrain adjustment</span><b>'+(s.valid?'+'+hours((Math.round(s.total*60)-Math.round(s.base*60))/60):'—')+'</b></div><div class="metric total"><span>Total travel</span><b>'+(s.valid?hours(s.total):'—')+'</b></div>'+(s.outside>0?'<p class="warn">'+s.outside.toFixed(1)+' mi beyond Map B. Terrain estimates cover only the mapped region.</p>':'')+(s.unmatched>=.02?'<p class="warn">'+s.unmatched.toFixed(1)+' mi '+(mode==='boat'?'over land. Trace the waterway or split the journey.':'across open water. Split the crossing into a boat leg.')+'</p>':'')+'</div>'+(points.length>=2&&s.outside<.02?'<p class="sectionTitle">Elevation profile</p><svg class="profile" id="profile" aria-label="Elevation along the route" viewBox="0 0 240 62" preserveAspectRatio="none"></svg><div class="ends hint"><span>Start</span><span>Peak ≈ '+feet(s.profile.reduce((max,p)=>Math.max(max,p[1]),0))+' ft</span><span>End</span></div>':'')+'<p class="metaNote">'+points.length+' waypoint'+(points.length===1?'':'s')+' · Moving time, excluding stops.</p>'}
+function statsBox(s,points,water){return '<div class="resultBox"><p class="sectionTitle">Journey estimate</p><div class="metric"><span>Distance</span><b>'+s.distance.toFixed(1)+' mi</b></div><div class="metric"><span>Base travel</span><b>'+hours(s.base)+'</b></div><div class="metric"><span>Terrain adjustment</span><b>'+(s.valid?'+'+hours((Math.round(s.total*60)-Math.round(s.base*60))/60):'—')+'</b></div><div class="metric total"><span>Moving time (hourly rate)</span><b>'+(s.valid?hours(s.total):'—')+'</b></div>'+(s.outside>0?'<p class="warn">'+s.outside.toFixed(1)+' mi beyond Map B. Terrain estimates cover only the mapped region.</p>':'')+(s.unmatched>=.02?'<p class="warn">'+s.unmatched.toFixed(1)+' mi '+(water?'over land. Trace the waterway or split the journey.':'across open water. Split the crossing into a boat leg.')+'</p>':'')+'</div>'+(points.length>=2&&s.outside<.02?'<p class="sectionTitle">Elevation profile</p><svg class="profile" id="profile" aria-label="Elevation along the route" viewBox="0 0 240 62" preserveAspectRatio="none"></svg><div class="ends hint"><span>Start</span><span>Peak ≈ '+feet(s.profile.reduce((max,p)=>Math.max(max,p[1]),0))+' ft</span><span>End</span></div>':'')+'<p class="metaNote">'+points.length+' waypoint'+(points.length===1?'':'s')+' · Moving time, excluding stops.</p>'}
 function drawProfile(points){const el=$('profile');if(!el||points.length<2)return;const end=points.at(-1)[0]||1;let max=1;for(const p of points)max=Math.max(max,p[1]);const step=Math.max(1,Math.ceil(points.length/170)),reduced=points.filter((_,i)=>i%step===0);if(reduced.at(-1)!==points.at(-1))reduced.push(points.at(-1));const line=reduced.map(([d,h],i)=>(i?'L':'M')+(240*d/end).toFixed(1)+' '+(60-54*h/max).toFixed(1)).join(' ');el.innerHTML='<path d="'+line+' L240 61 H0 Z" fill="#c2d0ad"/><path d="'+line+'" fill="none" stroke="#577052" stroke-width="1.6"/>'}
-function updateStats(){if(screen!=='route'||!$('routeStats'))return;const pace=Number(draft.pace),good=pace>=.1&&pace<=100;if(!good){$('routeStats').innerHTML='<p class="warn">Set a pace between 0.1 and 100 mph.</p>';return}draftStats=world.estimate(draft.points,draft.mode,pace);$('routeStats').innerHTML=statsBox(draftStats,draft.points,draft.mode);drawProfile(draftStats.profile)}
-function syncDraft(){if(!draft)return;if($('itemName'))draft.name=$('itemName').value;if((screen==='marker'||screen==='note')&&$('annotation')){draft.note=$('annotation').value;draft.url=$('reference').value}else if(screen==='route'&&$('pace')){draft.mode=$('mode').value;draft.pace=$('pace').value}}
+const number=n=>Number(n.toFixed(2)).toLocaleString('en-US');
+function routeFields(route){
+ const plan=route.journey;
+ const profile=plan?.profile;
+ const available=campaign.modes;
+ const same=profile&&available.some(m=>m.id===profile.id&&JSON.stringify(copyMode(m))===JSON.stringify(profile));
+ const choices=available.map(m=>'<option value="'+esc(m.id)+'" '+(same&&m.id===profile.id?'selected':'')+'>'+esc(m.name)+'</option>').join('');
+ const saved=same?'':'<option value="stored" selected>'+esc(profile?.name||oldModes[route.mode])+' (saved settings)</option>';
+ let html='<label>Travel mode<select id="mode">'+saved+choices+'</select></label>';
+ if(!plan)return html+'<label>Saved pace (mph)<input type="number" id="pace" min="0.1" max="100" step="any" required value="'+esc(route.pace)+'"></label>';
+ if(profile.use_paces){
+   const options=Object.entries(paces).map(([k,v])=>'<option value="'+k+'" '+(plan.pace===k?'selected':'')+'>'+v.name+'</option>').join('');
+   const extra=Array.from({length:17},(_,i)=>'<option value="'+i+'" '+(plan.extra===i?'selected':'')+'>'+i+'</option>').join('');
+   html+='<div class="fieldrow"><label>Travel pace<select id="travelPace">'+options+'</select></label><label>Extra hours per day<select id="marchHours">'+extra+'</select></label></div>';
+ }
+ return html;
+}
+function estimate(route){return world.estimate(route.points,route.mode,Number(route.pace),route.journey?.profile)}
+function routeResults(stats,route){
+ const plan=route.journey,water=plan?plan.profile.medium==='water':route.mode==='boat';
+ const metrics=statsBox(stats,route.points,water);
+ if(!plan)return metrics;
+ const rate=rates(plan),effect=paces[plan.pace].effect;
+ let html='<div class="resultBox"><p class="sectionTitle">'+(plan.profile.use_paces?paces[plan.pace].name+' pace':'Fixed speed')+'</p><p>'+
+   (plan.profile.use_paces?number(rate.minute)+' ft/min · ':'')+number(rate.hour)+' mi/hour · '+number(rate.day)+' mi per 8-hour day</p>'+(effect?'<p>'+esc(effect)+'</p>':'')+'</div>';
+ if(!stats.valid||!stats.distance)return html+metrics;
+ const itineraryPlan=itinerary(stats.total*rate.hour,rate.day,rate.hour,plan.extra);
+ const {fullDays,lastHours,lastSaves,days}=itineraryPlan;
+ const last=Math.min(8+plan.extra,lastHours);
+ const dayText=fullDays?fullDays+' full '+(fullDays===1?'day':'days')+(last?' + '+hours(last):''):hours(last);
+ html+='<div class="resultBox"><p class="sectionTitle">Daily travel plan</p><p>'+dayText+' · '+days+' travel '+(days===1?'day':'days')+'</p>'+
+   '<p class="hint">The first 8 hours use the daily allowance. Extra hours and the moving-time estimate below use the hourly rate.</p>';
+ if(plan.profile.use_paces){
+   const saves=n=>Array.from({length:n},(_,i)=>'hour '+(9+i)+' (DC '+(11+i)+')').join(', ');
+   if(fullDays&&plan.extra)html+='<p>Each full day, roll at the end of '+saves(plan.extra)+'.</p>';
+   if(lastSaves)html+='<p>On day '+(fullDays+1)+', roll at the end of '+saves(lastSaves)+'.</p>';
+   html+=(fullDays&&plan.extra||lastSaves)?'<p>Each traveler makes a Constitution save. On a failure, they gain one level of exhaustion.</p>':'<p>No forced-march saves on this itinerary.</p>';
+ }
+ return html+'</div>'+metrics;
+}
+function updateStats(){
+ if(screen!=='route'||!$('routeStats'))return;
+ if(!(Number(draft.pace)>0)){ $('routeStats').textContent='Enter a travel rate.';return }
+ const stats=estimate(draft);$('routeStats').innerHTML=routeResults(stats,draft);drawProfile(stats.profile);
+}
+function syncDraft(){
+ if(!draft)return;
+ if($('itemName'))draft.name=$('itemName').value;
+ if((screen==='marker'||screen==='note')&&$('annotation')){draft.note=$('annotation').value;draft.url=$('reference').value}
+ if(screen==='route'&&$('pace'))draft.pace=$('pace').value;
+}
 function detail(type,id,locate=false){screen='detail';selected={type,id};action=null;draft=null;if(locate)centerItem();renderPanel();invalidate(false)}
 function centerItem(){const item=getSelected();if(!item||selected.type==='notes')return;if(selected.type==='markers'){view.cam.x=item.point[0];view.cam.y=item.point[1];view.cam.zoom=Math.max(2,view.cam.zoom)}
  else{const xs=item.points.map(p=>p[0]),ys=item.points.map(p=>p[1]),xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);view.cam.x=(xmax+xmin)/2;view.cam.y=(ymax+ymin)/2;view.cam.zoom=clamp(.73*Math.min(view.w/Math.max(20,xmax-xmin),view.h/Math.max(20,ymax-ymin))/view.scaleBase,.55,9)}invalidate()}
 // Start editors without rendering until their draft exists.
-function start(type,item=null){screen=type;draftStats=null;draft=item?structuredClone(item):type!=='route'?{name:'',note:'',url:'',point:null}:{name:'',mode:'walk',pace:3,points:[]};action=type==='note'?null:type==='route'?'route':draft.point?null:'place';renderPanel();invalidate(false);if(action&&isMobile())mobilePanel(false)}
+function start(type,item=null){
+ if(type==='route'&&!item&&!campaign.modes.length){notify('The DM can add a travel mode in Campaign → Travel settings.');return}
+ screen=type;
+ if(item)draft=structuredClone(item);
+ else if(type==='route'){
+   const plan=journey(campaign.modes[0]);
+   draft={name:'',mode:plan.profile.id,pace:rates(plan).hour,journey:plan,points:[]};
+ }else draft={name:'',note:'',url:'',point:null};
+ action=type==='note'?null:type==='route'?'route':draft.point?null:'place';
+ renderPanel();invalidate(false);if(action&&isMobile())mobilePanel(false);
+}
 panel.addEventListener('toggle',e=>{const section=e.target.dataset?.section;if(section&&e.target.isConnected){if(e.target.open)openSections.add(section);else openSections.delete(section)}},true);
 panel.addEventListener('input',e=>{if(!draft)return;syncDraft();if(e.target.id==='pace')updateStats()});
-panel.addEventListener('change',e=>{if(e.target.id==='mode'){draft.mode=e.target.value;draft.pace=MODES[draft.mode].pace;$('pace').value=draft.pace;updateStats()}});
-panel.addEventListener('submit',async e=>{e.preventDefault();syncDraft();if(!draft||!draft.name.trim()){notify('Enter a name to save.');return}const isRoute=screen==='route';if((isRoute&&draft.points.length<2)||(screen==='marker'&&!draft.point))return;if(!isRoute&&draft.url&&!validUrl(draft.url)){notify('Use an http or https reference link.');return}
+panel.addEventListener('change',e=>{
+ if(screen!=='route')return;
+ if(e.target.id==='mode'){
+   const profile=campaign.modes.find(m=>m.id===e.target.value);
+   if(!profile){renderPanel();return}
+   draft.journey=journey(profile,draft.journey?.pace,draft.journey?.extra);
+   draft.mode=profile.id;draft.pace=rates(draft.journey).hour;renderPanel();return;
+ }
+ if(e.target.id==='travelPace'||e.target.id==='marchHours'){
+   draft.journey=journey(draft.journey.profile,$('travelPace').value,Number($('marchHours').value));
+   draft.pace=rates(draft.journey).hour;updateStats();
+ }
+});
+panel.addEventListener('submit',async e=>{e.preventDefault();syncDraft();if(!draft||!draft.name.trim()){notify('Enter a name to save.');return}const isRoute=screen==='route';if((isRoute&&draft.points.length<2)||(screen==='marker'&&!draft.point))return;if(!isRoute&&draft.url&&!referenceURL(draft.url)){notify('Use www.example.com or an HTTP or HTTPS address.');return}
  const item={...draft,id:draft.id||crypto.randomUUID(),name:draft.name.trim()};if(isRoute)item.pace=Number(item.pace);const type=isRoute?'routes':screen==='note'?'notes':'markers';if(e.target.dataset.saving)return;e.target.dataset.saving='1';const saved=await saveItem(type,item);delete e.target.dataset.saving;if(saved){detail(type,item.id);notify(isRoute?'Route saved to field journal.':'Entry saved to field journal.')}});
 panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if(!btn||!world)return;const act=btn.dataset.act;
  if (btn.dataset.layer) {const k=btn.dataset.layer;view.layers[k]=!view.layers[k];refreshLayers();return}
@@ -207,7 +279,9 @@ async function refreshCampaign(){
  const epoch=++readEpoch;
  const next=await loadRecords();
  if(epoch!==readEpoch)return;
- campaign.artwork=next.art;
+ const modesChanged=JSON.stringify(campaign.modes)!==JSON.stringify(next.modes);
+ campaign.artwork=next.art;campaign.modes=next.modes;
+ if(screen==='route'&&modesChanged){syncDraft();renderPanel()}
  journal=next.journal;
  mapKey.sync(next.types,next.places);
  if(!view)return;

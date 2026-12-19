@@ -1,3 +1,4 @@
+import {landCosts,terrainNames} from './travel.js';
 import {uploadImage,imageTypes} from './media.js';
 import {playerRequest} from './players.js';
 import {accountLabel, playerAccount} from './usernames.js';
@@ -32,12 +33,13 @@ export function seedInput(target,report){
 }
 export async function settings(api){
   show(isDM()?'Campaign settings':'Your campaign','<p>'+escape(accountLabel(campaign.user.email))+' · '+(isDM()?'Dungeon Master':campaign.preview?'Player preview':'Player')+'</p><div class="btnrow">'+(campaign.role==='dm'?btn('previewMode',campaign.preview?'Return to DM view':'Preview as player'):'')+btn('signOut','Sign out')+'</div>'+
-    (isDM()?'<div class="btnrow">'+btn('artSettings','Artwork layers')+btn('partySettings','Manage players')+'</div>':'')+
+    (isDM()?'<div class="btnrow">'+btn('artSettings','Artwork layers')+btn('partySettings','Manage players')+btn('travelSettings','Travel settings')+'</div>':'')+
     (!campaign.preview?'<fieldset><legend>Journal transfer</legend><p class="hint">Import a JSON export from the earlier Map B atlas. Matching entry IDs are skipped.</p><input type="file" id="legacyFile" accept=".json,application/json"></fieldset>':''));
   run('signOut',signOut);
   if(campaign.role==='dm')run('previewMode',async()=>{sessionStorage.setItem('atlas-preview',campaign.preview?'':'1');location.reload()});
   if(!campaign.preview)run('legacyFile',async e=>{const file=e.target.files[0];if(!file)return;const count=await api.importJournal(JSON.parse(await file.text()));status(count+' entries imported.');},'change');
   if(!isDM())return;
+  run('travelSettings',()=>travelList(api));
   run('artSettings',()=>artList(api));run('partySettings',()=>party(api));
 }
 async function party(api){
@@ -110,4 +112,38 @@ function artEdit(art,api){
     if(file&&art?.path.startsWith('uploads/'))await db.storage.from('atlas').remove([art.path]);
     await api.refresh();artList(api);status('Artwork saved.');
   },'submit');
+}
+
+function travelList(api){
+  const modes=campaign.modes;
+  show('Travel settings','<div class="playerList">'+modes.map((m,i)=>btn('travel-'+i,m.name+' · '+m.mph+' mph')).join('')+
+    '</div>'+btn('addMode','Add travel mode'),()=>settings(api));
+  run('addMode',()=>editMode(null,api));
+  modes.forEach((m,i)=>run('travel-'+i,()=>editMode(m,api)));
+}
+function editMode(prior,api){
+  const mode=prior||{name:'',mph:3,medium:'land',costs:landCosts,use_paces:true};
+  const costs=terrainNames.map((name,i)=>'<label>'+escape(name)+'<input id="cost-'+i+'" type="number" min="1" max="10" step="any" required value="'+mode.costs[i]+'"></label>').join('');
+  show(prior?'Edit travel mode':'Add travel mode','<form id="modeForm">'+field('modeName','Mode name',mode.name,60)+
+    '<label>Normal travel rate (mph)<input id="modeRate" type="number" min="0.1" max="100" step="any" required value="'+mode.mph+'"></label>'+
+    '<label>Travels on<select id="modeMedium"><option value="land">Land</option><option value="water">Water</option></select></label>'+
+    check('usePaces','Use slow, normal and fast paces and forced-march saves',mode.use_paces)+
+    '<fieldset><legend>Terrain cost multipliers</legend><p class="hint">1× is ordinary travel. 2× costs twice as much movement. On land, roads and trails take priority. Off-road, use the higher ground-cover or landform cost.</p><div class="fieldrow">'+costs+'</div></fieldset>'+
+    '<button class="btn primary" type="submit">Save travel mode</button></form>'+(prior?btn('deleteMode','Delete travel mode'):''),()=>travelList(api));
+  const medium=$('modeMedium');
+  medium.value=mode.medium;
+  function showCosts(){terrainNames.forEach((_,i)=>{
+    $('cost-'+i).closest('label').hidden=medium.value==='water'&&i!==6&&i!==7;
+  })}
+  medium.onchange=showCosts;showCosts();
+  run('modeForm',async()=>{
+    const fields={name:$('modeName').value.trim(),mph:Number($('modeRate').value),medium:medium.value,use_paces:$('usePaces').checked,
+      costs:terrainNames.map((_,i)=>Number($('cost-'+i).value))};
+    if(!prior)fields.id=crypto.randomUUID();
+    await change('atlas_travel_modes',fields,prior);await api.refresh();travelList(api);status('Travel mode saved.');
+  },'submit');
+  if(prior)run('deleteMode',async()=>{
+    if(!confirm('Remove '+prior.name+' from new routes? Saved routes will keep their travel settings.'))return;
+    await change('atlas_travel_modes',{},prior,true);await api.refresh();travelList(api);
+  });
 }
