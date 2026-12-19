@@ -36,3 +36,13 @@
 #referenceContent .partyNote{border-left:2px solid var(--line);padding-left:.7rem}
 #referenceContent .savedRow{width:100%}
 #keyStatus:empty{display:none}
+
+.cartographyControls .btnrow + details{margin-top:1rem}
+#campaignDialog:has(.campaignActions){width:max-content;max-width:calc(100vw - 2rem)}
+.campaignActions{display:flex;align-items:center;flex-wrap:nowrap;gap:.5rem;overflow-x:auto;padding:.2rem .1rem .6rem}
+.campaignActions .btn{flex:none;white-space:nowrap}
+.editor #markerColor{width:4rem;height:2.4rem;padding:.2rem;cursor:pointer}
+
+#mapEditToolbar{position:absolute;z-index:6;left:50%;bottom:3.8rem;transform:translateX(-50%);display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;width:max-content;max-width:92%;padding:.5rem .7rem;background:var(--paper);border:1px solid var(--line);border-radius:.4rem;box-shadow:0 2px 6px #0002}
+#mapEditToolbar[hidden]{display:none}
+.areaList{list-style:none;padding:0}.areaList li{display:flex;align-items:center;gap:.5rem;margin:.4rem 0}

@@ -9,12 +9,12 @@ const btn=(id,text)=>'<button class="btn" type="button" id="'+id+'">'+escape(tex
 const check=(id,label,on)=>'<label class="inlineCheck"><input id="'+id+'" type="checkbox" '+(on?'checked':'')+'>'+escape(label)+'</label>';
 const field=(id,label,value,max=150)=>'<label>'+escape(label)+'<input required id="'+id+'" maxlength="'+max+'" value="'+escape(value)+'"></label>';
 export function status(text){$('campaignStatus').textContent=text}
-function show(title,html,back){
+export function show(title,html,back){
   const nav=$('campaignBack');nav.hidden=!back;nav.onclick=back?()=>Promise.resolve(back()).catch(e=>status(e.message)):null;
   $('campaignTitle').textContent=title;$('campaignBody').innerHTML=html;status('');
   if(!$('campaignDialog').open)$('campaignDialog').showModal();
 }
-function run(id,fn,event='click'){
+export function run(id,fn,event='click'){
   $(id).addEventListener(event,async e=>{
     e.preventDefault();const el=e.currentTarget,buttons=el.matches('form')?[...el.querySelectorAll('button')]:[el];
     buttons.forEach(b=>b.disabled=true);status('');
@@ -32,13 +32,14 @@ export function seedInput(target,report){
   input.onchange=async()=>{input.disabled=true;try{await importPlate(input.files,report);location.reload()}catch(e){report(e.message);input.disabled=false;input.value=''}};
 }
 export async function settings(api){
-  show(isDM()?'Campaign settings':'Your campaign','<p>'+escape(accountLabel(campaign.user.email))+' · '+(isDM()?'Dungeon Master':campaign.preview?'Player preview':'Player')+'</p><div class="btnrow">'+(campaign.role==='dm'?btn('previewMode',campaign.preview?'Return to DM view':'Preview as player'):'')+btn('signOut','Sign out')+'</div>'+
-    (isDM()?'<div class="btnrow">'+btn('artSettings','Artwork layers')+btn('partySettings','Manage players')+btn('travelSettings','Travel settings')+'</div>':'')+
-    (!campaign.preview?'<fieldset><legend>Journal transfer</legend><p class="hint">Import a JSON export from the earlier Map B atlas. Matching entry IDs are skipped.</p><input type="file" id="legacyFile" accept=".json,application/json"></fieldset>':''));
+  const manage=isDM()?btn('artSettings','Map Layers')+btn('partySettings','Manage players')+btn('travelSettings','Travel settings')+btn('mapSetup','Map setup'):'';
+  const preview=campaign.role==='dm'?btn('previewMode',campaign.preview?'Return to DM view':'Preview as player'):'';
+  show(isDM()?'Campaign settings':'Your campaign','<p>'+escape(accountLabel(campaign.user.email))+' · '+(isDM()?'Dungeon Master':campaign.preview?'Player preview':'Player')+'</p>'+
+    '<div class="campaignActions" aria-label="Campaign actions">'+manage+preview+btn('signOut','Sign out')+'</div>');
   run('signOut',signOut);
   if(campaign.role==='dm')run('previewMode',async()=>{sessionStorage.setItem('atlas-preview',campaign.preview?'':'1');location.reload()});
-  if(!campaign.preview)run('legacyFile',async e=>{const file=e.target.files[0];if(!file)return;const count=await api.importJournal(JSON.parse(await file.text()));status(count+' entries imported.');},'change');
   if(!isDM())return;
+  run('mapSetup',()=>api.mapSetup());
   run('travelSettings',()=>travelList(api));
   run('artSettings',()=>artList(api));run('partySettings',()=>party(api));
 }
@@ -75,7 +76,7 @@ function artList(api){
     return '<li><div>'+btn('art-'+i,art.name)+'<small>'+(i===0?'Base · ':'')+label+'</small></div><div class="btnrow">'+
       (i>0?btn('lower-'+i,'Move down'):'')+(i+1<layers.length?btn('raise-'+i,'Move up'):'')+'</div></li>';
   }).reverse().join('');
-  show('Artwork layers','<p class="hint">The lowest visible layer is the base. Transparent areas show the artwork underneath.</p>'+
+  show('Map Layers','<p class="hint">The lowest visible layer is the base. Transparent areas show the artwork underneath.</p>'+
     btn('addArt','Add artwork')+'<ul class="artStack">'+list+'</ul>',()=>settings(api));
   run('addArt',()=>artEdit(null,api));
   async function move(index,delta){

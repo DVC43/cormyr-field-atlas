@@ -11,9 +11,9 @@ export class World{
  biome(x,y){const [a,b]=this.coord(x,y);return this.biomes[Math.round(b)*this.cols+Math.round(a)]}
  form(x,y){const [a,b]=this.coord(x,y);return this.landforms[Math.round(b)*this.cols+Math.round(a)]}
  near(x,y){const matches={};for(const e of this.grid.get(Math.floor(x/8)+','+Math.floor(y/8))||[]){const d=segDistance(x,y,e.a,e.b);if(!matches[e.f.kind]||d<matches[e.f.kind].d)matches[e.f.kind]={d,f:e.f}}return matches}
- estimate(points,mode,pace,profileMode=null){let distance=0,adjustment=0,unmatched=0,outside=0,ascent=0;const profile=[];
+ estimate(points,mode,pace,profileMode=null,milesPerUnit=1){let distance=0,adjustment=0,unmatched=0,outside=0,ascent=0;const profile=[];
   if(points.length)profile.push([0,this.z(...points[0])]);
-  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!length)continue;const n=Math.max(1,Math.ceil(length/.45)),step=length/n;let prev=this.z(...a);
+  for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!length)continue;const n=Math.max(1,Math.ceil(length/.45)),step=length*milesPerUnit/n;let prev=this.z(...a);
    for(let s=1;s<=n;s++){const t=(s-.5)/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=this.z(a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n);const dz=z-prev;prev=z;if(!this.inside(x,y)){outside+=step;distance+=step;continue}const k=this.biome(x,y),near=this.near(x,y);const road=near.road?.d<=.85,trail=near.trail?.d<=.65,river=near.river?.d<=Math.min(1.35,Math.max(.8,(near.river?.f.width||.3)/2+.5)),wet=[6,7].includes(k);let mult=1;
     if(profileMode){
       const cost=sampleCost(profileMode,k,this.form(x,y),road,trail,river);
