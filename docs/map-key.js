@@ -1,3 +1,4 @@
+import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked, assetURL} from './campaign.js';
 import {escape as esc} from './campaign-panel.js';
 import {accountLabel} from './usernames.js';
@@ -17,9 +18,8 @@ const area = (id,label,value,max) => '<label>'+label+'<textarea id="'+id+'" maxl
 const check = (id,label,on) => '<label class="inlineCheck"><input type="checkbox" id="'+id+'" '+(on?'checked':'')+'>'+esc(label)+'</label>';
 const fileInput = (id,label,required=false) => '<label>'+label+'<input id="'+id+'" type="file" accept="'+imageTypes+'" '+(required?'required':'')+'></label>';
 const image = (path,label,css) => path?'<img data-media="'+esc(path)+'" class="'+css+'" alt="'+esc(label)+'">':'';
-const prose = text => '<p class="noteText">'+esc(text)+'</p>';
+const prose = text => '<p class="noteText">'+linkedNotes(text,esc)+'</p>';
 const compareName = field => (a,b)=>a[field].localeCompare(b[field]);
-const referenceURL = value => {try{const url=new URL(value);return ['https:','http:'].includes(url.protocol)?url.href:''}catch{return ''}};
 
 function listen(id,handler,event='click'){
   const el=$(id);
@@ -182,7 +182,7 @@ export class MapKey {
     const section=kind=>sections.find(s=>s.kind===kind);
     const link=referenceURL(place.reference);
     let body='<div class="keyItem">'+image(k.icon_path,'','keyIcon')+'<p>'+esc(k.label)+(isDM()?' · '+(place.revealed?'Revealed':'DM only'):'')+'</p></div>'+
-      '<div class="btnrow">'+button('locatePlace','Show on map')+(isDM()?button('editPlace','Edit location')+button('movePlace','Move location'):'')+'</div>'+
+      '<div class="btnrow">'+button('locatePlace','Show on map')+(isDM()?button('editPlace','Edit location')+button('movePlace','Move location')+button('deletePlace','Delete location'):'')+'</div>'+
       prose(place.pc_details)+(link?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(link)+'">Open reference link</a></p>':'')+
       (isDM()&&secret?.dm_details?'<h3>DM only</h3>'+prose(secret.dm_details):'');
     for(const kind of k.enabled){
@@ -201,6 +201,12 @@ export class MapKey {
     listen('locatePlace',()=>{$('referenceDialog').close();this.api.locate(place)});
     if(isDM()){
       listen('editPlace',()=>this.editPlace(k,place,sections,secret));
+      listen('deletePlace',async()=>{
+        if(!confirm('Delete '+place.name+' from the map? Party notes will move to the field journal under their original authors. The Map Key icon will stay available.'))return;
+        const archived=checked(await db.rpc('atlas_delete_place',{place:place.id,expected_version:place.version}));
+        await this.api.refresh();this.list('reference');
+        this.api.notify('Location deleted. '+archived+' party '+(archived===1?'note':'notes')+' moved to the field journal.');
+      });
       listen('movePlace',()=>this.choose((x,y)=>this.editPlace(k,{...place,x,y},sections,secret)));
     }
     if($('noteForm')){
@@ -225,7 +231,7 @@ export class MapKey {
     const back=()=>p.id?this.detail(this.places.find(v=>v.id===p.id)||p).catch(e=>this.api.notify(e.message)):this.list('key');
     this.show('edit',p.id?'Edit location':'Place '+k.label,'<form id="placeForm">'+textField('placeName','Location name',p.name,150)+
       check('revealed','Reveal to players',p.revealed)+area('pcDetails','Player details',p.pc_details,30000)+area('dmDetails','DM-only details',secret?.dm_details,30000)+
-      '<label>Reference link (optional)<input id="placeLink" type="url" maxlength="3000" value="'+esc(p.reference)+'"></label>'+fields+
+      '<label>Reference link (optional)<input id="placeLink" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" value="'+esc(p.reference)+'"></label>'+fields+
       '<button type="submit" class="btn primary">Save location</button></form>',back);
     for(const kind of k.enabled.filter(id=>groups[id])){
       listen('add-'+kind,()=>$('rows-'+kind).insertAdjacentHTML('beforeend',rowFields(kind)));
@@ -233,8 +239,9 @@ export class MapKey {
     $('placeForm').addEventListener('click',e=>{if(e.target.closest('[data-remove]'))e.target.closest('tr').remove()});
     const id=p.id||crypto.randomUUID();
     listen('placeForm',async()=>{
-      const reference=$('placeLink').value.trim();
-      if(reference&&!referenceURL(reference))throw new Error('Enter an HTTP or HTTPS reference link.');
+      const raw=$('placeLink').value.trim();
+      const reference=referenceURL(raw)||'';
+      if(raw&&!reference)throw new Error('Use www.example.com or an HTTP or HTTPS address.');
       const payload={id,type_id:k.id,x:p.x,y:p.y,name:$('placeName').value.trim(),revealed:$('revealed').checked,pc_details:$('pcDetails').value,
         dm_details:$('dmDetails').value,reference,sections:{}};
       for(const kind of k.enabled){

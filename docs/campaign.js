@@ -1,8 +1,10 @@
+import {journey,rates,oldModes} from './travel.js';
+import {referenceURL} from './links.js';
 import {supabaseUrl, publishableKey} from './config.js';
 
 export const configured = /^https:\/\//.test(supabaseUrl) && Boolean(publishableKey);
 export const db = configured ? window.supabase.createClient(supabaseUrl, publishableKey) : null;
-export const campaign = {user:null, role:null, preview:false, artwork:[]};
+export const campaign = {user:null, role:null, preview:false, artwork:[], modes:[]};
 export const isDM = () => campaign.role === 'dm' && !campaign.preview;
 export function checked(result) {
   if (result.error) throw new Error(result.error.message);
@@ -52,26 +54,35 @@ export async function change(table,fields,prior,remove=false){
   return row;
 }
 const point=p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000);
-export function journalData(kind,data){
+export function journalData(kind,data,reading=false){
   if(!data||typeof data.name!=='string'||!data.name.trim()||data.name.length>150) throw new Error('Enter a title of 1–150 characters.');
-  const record={name:data.name.trim(),note:String(data.note||'').slice(0,10000),url:String(data.url||'').slice(0,3000)};
-  if(record.url&&!/^https?:\/\//i.test(record.url)) throw new Error('Use an HTTP or HTTPS reference link.');
+  const raw=String(data.url||'').trim();
+  const url=referenceURL(raw)||(reading?raw:'');
+  if(!reading&&raw&&(!url||url.length>3000))throw new Error('Use www.example.com or an HTTP or HTTPS address of up to 3000 characters.');
+  const record={name:data.name.trim(),note:String(data.note||'').slice(0,kind==='notes'?15000:10000),url};
   if(kind==='markers' && point(data.point)) return {...record,point:data.point};
-  if(kind==='routes' && Array.isArray(data.points)&&data.points.length>=2&&data.points.length<=4000&&data.points.every(point)&&['walk','ride','boat'].includes(data.mode)&&Number(data.pace)>=0.1&&Number(data.pace)<=100)
-    return {...record,points:data.points,pace:Number(data.pace),mode:data.mode};
+  if(kind==='routes'&&Array.isArray(data.points)&&data.points.length>=2&&data.points.length<=4000&&data.points.every(point)){
+    if(data.journey){
+      const saved=journey(data.journey.profile,data.journey.pace,data.journey.extra);
+      return {...record,points:data.points,journey:saved,mode:saved.profile.id,pace:rates(saved).hour};
+    }
+    if(Object.hasOwn(oldModes,data.mode)&&Number(data.pace)>=0.1&&Number(data.pace)<=100)
+      return {...record,points:data.points,pace:Number(data.pace),mode:data.mode};
+  }
   if(kind==='notes') return record;
   throw new Error('The map coordinates or travel settings are invalid.');
 }
 export async function loadRecords(){
-  const [art,journal,types,places]=await Promise.all(['atlas_artwork','atlas_journal','atlas_key_types','atlas_places'].map(rows));
+  const [art,journal,types,places,modes]=await Promise.all(['atlas_artwork','atlas_journal','atlas_key_types','atlas_places','atlas_travel_modes'].map(rows));
   const result={markers:[],routes:[],notes:[]};
   for(const row of journal){
     if(campaign.preview&&!row.player_entry)continue;
-    try{result[row.kind].push({...journalData(row.kind,row.data),id:row.id,version:row.version,owner_id:row.owner_id,owner_email:row.owner_email})}
+    try{result[row.kind].push({...journalData(row.kind,row.data,true),id:row.id,version:row.version,owner_id:row.owner_id,owner_email:row.owner_email})}
     catch{ /* Skip malformed legacy entries so the remaining journal can open. */ }
   }
   art.sort((a,b)=>(a.layer_order??0)-(b.layer_order??0)||a.id.localeCompare(b.id));
-  return {art,journal:result,types,places};
+  modes.sort((a,b)=>(Number(b.id==='walk')-Number(a.id==='walk')||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)));
+  return {art,journal:result,types,places,modes};
 }
 export async function importPlate(fileList,report){
   const files=[...fileList].map(file=>({file,path:file.webkitRelativePath.split('/').slice(1).join('/')}));
