@@ -14,6 +14,12 @@ In **Cartography → Map Key**, the DM creates icon types and chooses optional f
 
 Players see key types used at revealed locations. They can read the official details and add a shared party note at each location. Only the author can change that note. DM-only details are stored separately. Active viewers refresh every 15 seconds and when returning to the tab.
 
+Under **Campaign → Travel settings**, the DM can add, rename, or remove travel modes and set the normal hourly speed, land or water travel, pace options, and terrain costs. A cost of 2× gives half speed on that stretch. Roads and trails use their own costs. Overlapping ground cover and landforms use the higher cost. The initial terrain classifications and horseback rate are campaign defaults.
+
+**Trace a route** offers the 2014 slow, normal and fast paces for modes that use them. The foot mode starts at 3 mph. An eight-hour day covers 18, 24 or 30 ordinary miles at slow, normal or fast pace. The daily planner prorates that allowance over the initial eight hours. Each additional hour uses the hourly rate and prompts for a Constitution save at its end. Resolve the saves and exhaustion at the table. Fixed-speed modes such as the default boat use their configured hourly speed. Saved routes keep the settings used to trace them. Routes saved before this update retain their original calculation.
+
+**Delete location** in Map Reference removes a single placement. Its party notes move into the field journal under the original authors, and its reusable icon stays in the Map Key for the DM. Reference fields accept www., HTTP, and HTTPS addresses.
+
 The route calculator uses the original Map B distance scale and terrain grid. Replacing or moving artwork does not recalibrate that grid. Elevation contours remain available as a visual overlay.
 
 ## Publishing or restoring the viewer
@@ -22,7 +28,7 @@ The route calculator uses the original Map B distance scale and terrain grid. Re
 2. The viewer reads the campaign API URL and its browser publishable key from `docs/config.js`. Update both values when moving to another Supabase deployment.
 3. Set the Supabase Auth site URL and allowed redirect URL to the full Pages URL, including the repository path and trailing slash. Player account management uses the private NAS account service.
 
-Install the campaign-management upgrade followed by the companion Map Key upgrade on the NAS before publishing this viewer. The private Map Key package includes the current map preparation tool and setup guide.
+Install the campaign-management upgrade followed by the Map Key and Travel Settings upgrades on the NAS before publishing this viewer. The private Map Key package includes the current map preparation tool and setup guide.
 
 For a fresh installation, import the original plate and create the DM membership and Auth account before applying the upgrade.
 
