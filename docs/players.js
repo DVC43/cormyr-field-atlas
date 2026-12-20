@@ -17,41 +17,52 @@ export async function playerRequest(action,body={},admin=false){
 
 export async function showLogin(){
   const el=id=>document.getElementById(id);
-  const select=el('playerName'),pass=el('loginPassword'),manual=el('loginName');
-  const message=el('gateText'),form=el('loginForm');
-  form.hidden=false;
-  let roster=[],useManual=false;
+  const select=el('atlasUser'),pass=el('loginPassword'),manual=el('loginName');
+  const message=el('gateText'),form=el('loginForm'),submit=el('loginSubmit');
+  const legacy={id:'existing',label:'Other existing account',mode:'password'};
+  let users=[];
   function fields(){
-    const player=roster.find(p=>p.name===select.value);
-    const protectedAccount=useManual||Boolean(player?.protected);
-    el('playerLabel').hidden=useManual;select.required=!useManual;
-    el('manualLabel').hidden=!useManual;manual.required=useManual;
-    pass.value='';pass.required=protectedAccount;
-    pass.autocomplete=protectedAccount?'current-password':'new-password';
-    el('passwordLabel').textContent=protectedAccount?'Password':'Set a password (optional)';
-    el('loginMode').textContent=useManual?'Choose a player':'DM or existing account';
-    message.textContent=useManual?'Enter your account and password.':player&&!protectedAccount?'Leave the password blank to enter by name, or set one for future visits.':'Choose your player name.';
+    const user=users.find(row=>row.id===select.value);
+    const manualEntry=user===legacy;
+    el('manualLabel').hidden=!manualEntry;manual.required=manualEntry;
+    const showPassword=Boolean(user&&user.mode!=='name');
+    el('passwordField').hidden=!showPassword;pass.disabled=!showPassword;
+    pass.value='';pass.required=user?.mode==='password';
+    pass.autocomplete=pass.required?'current-password':'new-password';
+    el('passwordLabel').textContent=pass.required?'Password':'Set a password (optional)';
+    message.textContent=user?.mode==='optional'?'Leave the password blank to enter by name.':'';
+    submit.disabled=!user;
+  }
+  async function loadUsers(keep=''){
+    let unavailable=false;
+    try{users=[...await playerRequest('users'),legacy]}catch{users=[legacy];unavailable=true}
+    select.replaceChildren(new Option('Select a user',''),...users.map(u=>new Option(u.label,u.id)));
+    select.value=unavailable?legacy.id:users.some(u=>u.id===keep)?keep:'';
+    fields();
+    if(unavailable)message.textContent='The user list is unavailable. Enter your existing account and password.';
   }
   select.onchange=fields;
-  el('loginMode').onclick=()=>{useManual=!useManual;fields()};
   form.onsubmit=async event=>{
-    event.preventDefault();const submit=el('loginSubmit');submit.disabled=true;
+    event.preventDefault();
+    const user=users.find(row=>row.id===select.value);
+    if(!user||submit.disabled)return;
+    submit.disabled=true;select.disabled=true;
     try{
-      const player=roster.find(p=>p.name===select.value);
-      if(useManual||player?.protected){
-        const email=useManual?signInAccount(manual.value):playerAccount(player.name);
-        checked(await db.auth.signInWithPassword({email,password:pass.value}));
-      }else if(player){
-        const tokens=await playerRequest('enter',{name:player.name,password:pass.value});
+      if(user===legacy){
+        checked(await db.auth.signInWithPassword({email:signInAccount(manual.value),password:pass.value}));
+      }else if(user.id.startsWith('dm:')){
+        const tokens=await playerRequest('dm-enter',{id:user.id.slice(3),password:pass.value});
         checked(await db.auth.setSession(tokens));
-      }else throw new Error('Select a player name.');
+      }else{
+        const name=user.id.slice('player:'.length);
+        if(user.mode==='password')checked(await db.auth.signInWithPassword({email:playerAccount(name),password:pass.value}));
+        else checked(await db.auth.setSession(await playerRequest('enter',{name,password:user.mode==='optional'?pass.value:''})));
+      }
       location.reload();
-    }catch(err){message.textContent=err.message}finally{submit.disabled=false}
+    }catch(err){
+      await loadUsers(user.id);message.textContent=err.message;
+    }finally{select.disabled=false;submit.disabled=!select.value}
   };
-  fields();
-  try{
-    roster=await playerRequest('roster');
-    for(const p of roster)select.add(new Option(p.name,p.name));
-    if(!roster.length)message.textContent='The DM can add players in Campaign settings.';
-  }catch{useManual=true;fields();message.textContent='The player list is unavailable. Existing accounts can still sign in.'}
+  form.hidden=false;
+  await loadUsers();
 }

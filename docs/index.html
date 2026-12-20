@@ -13,10 +13,10 @@
   <button class="about" id="campaignBtn" hidden><i data-icon="sliders"></i><span>Campaign</span></button><button class="about" id="aboutBtn"><i data-icon="info"></i><span>Atlas notes</span></button>
 </header>
 <section id="gate" aria-labelledby="gateTitle"><div class="gateCard"><img src="./assets/compass.svg" width="58" height="58" alt=""><p class="overline">Forgotten Realms · c. 1353 DR</p><h1 id="gateTitle">Cormyr Field Atlas</h1><p id="gateText" role="status">Opening your campaign…</p><form id="loginForm" hidden>
-<label id="playerLabel">Player name<select id="playerName" required><option value="">Select your name</option></select></label>
+<label>Select User<select id="atlasUser" required><option value="">Select a user</option></select></label>
 <label id="manualLabel" hidden>Account<input type="text" id="loginName" autocapitalize="none" spellcheck="false" autocomplete="username"></label>
-<label><span id="passwordLabel">Password</span><input type="password" id="loginPassword" autocomplete="current-password"></label>
-<div class="btnrow"><button type="submit" class="btn primary" id="loginSubmit">Enter atlas</button><button type="button" class="btn" id="loginMode">DM or existing account</button></div>
+<label id="passwordField" hidden><span id="passwordLabel">Password</span><input type="password" id="loginPassword" autocomplete="current-password"></label>
+<div class="btnrow"><button type="submit" class="btn primary" id="loginSubmit" disabled>Enter Atlas</button></div>
 </form><div id="gateActions"></div></div></section>
 <main hidden>
   <aside id="sidebar" aria-label="Atlas tools"><div id="panel"></div></aside>
