@@ -11,7 +11,7 @@ export class World{
  biome(x,y){const [a,b]=this.coord(x,y);return this.biomes[Math.round(b)*this.cols+Math.round(a)]}
  form(x,y){const [a,b]=this.coord(x,y);return this.landforms[Math.round(b)*this.cols+Math.round(a)]}
  near(x,y){const matches={};for(const e of this.grid.get(Math.floor(x/8)+','+Math.floor(y/8))||[]){const d=segDistance(x,y,e.a,e.b);if(!matches[e.f.kind]||d<matches[e.f.kind].d)matches[e.f.kind]={d,f:e.f}}return matches}
- estimate(points,mode,pace,profileMode=null,milesPerUnit=1){let distance=0,adjustment=0,unmatched=0,outside=0,ascent=0;const profile=[];
+ estimate(points,mode,profileMode=null,milesPerUnit=1){let distance=0,extraMiles=0,unmatched=0,outside=0,ascent=0;const profile=[];
   if(points.length)profile.push([0,this.z(...points[0])]);
   for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],length=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!length)continue;const n=Math.max(1,Math.ceil(length/.45)),step=length*milesPerUnit/n;let prev=this.z(...a);
    for(let s=1;s<=n;s++){const t=(s-.5)/n,x=a[0]+(b[0]-a[0])*t,y=a[1]+(b[1]-a[1])*t,z=this.z(a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n);const dz=z-prev;prev=z;if(!this.inside(x,y)){outside+=step;distance+=step;continue}const k=this.biome(x,y),near=this.near(x,y);const road=near.road?.d<=.85,trail=near.trail?.d<=.65,river=near.river?.d<=Math.min(1.35,Math.max(.8,(near.river?.f.width||.3)/2+.5)),wet=[6,7].includes(k);let mult=1;
@@ -21,9 +21,9 @@ export class World{
     }else if(mode==='boat'){if(!wet&&!river)unmatched+=step}
     else if(wet&&!road&&!trail&&!(k===6&&river)){unmatched+=step}
     else{const coverFactor=[1,1.35,1.28,1.8,1.18,1.65,1.3,1,1.8,1.45][k]||1;const gradeFactor=({4:1.18,5:1.65,8:1.8})[this.form(x,y)]||1;const landFactor=Math.max(coverFactor,gradeFactor);mult=road?1:trail?1+(landFactor-1)*.35:landFactor;const slope=Math.max(0,dz)/(5280*step);mult+=Math.min(1.5,slope*(mode==='ride'?7:5))*(road?.5:1);if(mode==='ride'&&!road&&!trail&&[1,3,5,8].includes(k))mult+=.15}
-    distance+=step;ascent+=Math.max(0,dz);adjustment+=step/pace*(mult-1);profile.push([distance,z]);
+    distance+=step;ascent+=Math.max(0,dz);extraMiles+=step*(mult-1);profile.push([distance,z]);
    }
-  }return {distance,base:distance/pace,adjustment,total:distance/pace+adjustment,unmatched,outside,ascent,profile,valid:unmatched<.02&&outside<.02}
+  }return {distance,extraMiles,unmatched,outside,ascent,profile,valid:unmatched<.02&&outside<.02}
  }
 }
 export function lengthOf(points){return points.reduce((d,p,i)=>d+(i?Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1]):0),0)}

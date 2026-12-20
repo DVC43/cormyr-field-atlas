@@ -48,7 +48,36 @@ function setScreen(next){screen=next;action=null;hover=null;draft=null;selected=
 function iconBtn(id,icon,label,css=''){return '<button type="button" class="btn '+css+'" data-act="'+id+'">'+ic(icon)+esc(label)+'</button>'}
 function toolBtn(id,icon,label,primary=false){return '<button class="btn '+(primary?'primary':'')+'" data-act="'+id+'">'+ic(icon)+esc(label)+'<span class="chev">'+ic('chevron')+'</span></button>'}
 const mobileClose='<button class="iconbutton mobileClose" aria-label="Close atlas tools" data-act="hide">'+ic('x')+'</button>';
-function editHead(title,text,back='Atlas'){return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+back+'</button><h2>'+esc(title)+'</h2>'+(text?'<p class="hint">'+esc(text)+'</p>':'')+'</div>'}
+const traceHelp='Trace a route by clicking on the map to set points. Press ESC when done tracing the route. You can name and save a traced route for use later.';
+const marchHelp='After 8 hours of travel you can continue traveling by adding extra hours (forced march).';
+function routeInfo(id,label,text){
+ return '<span class="routeHelp"><button type="button" aria-label="'+esc(label)+'" aria-describedby="'+id+'">'+ic('info')+
+   '</button><span class="routeTip" role="tooltip" id="'+id+'" hidden>'+esc(text)+'</span></span>';
+}
+function closeRouteTip(){
+ const tip=panel.querySelector('.routeTip:not([hidden])');
+ if(tip)tip.hidden=true;
+ return Boolean(tip);
+}
+function bindRouteTips(){
+ for(const group of panel.querySelectorAll('.routeHelp')){
+   const button=group.querySelector('button'),tip=group.querySelector('[role="tooltip"]');
+   const show=()=>{closeRouteTip();tip.hidden=false};
+   group.onpointerenter=e=>{if(e.pointerType!=='touch')show()};
+   group.onpointerleave=e=>{if(e.pointerType!=='touch'&&document.activeElement!==button)tip.hidden=true};
+   button.onfocus=show;
+   button.onblur=()=>{tip.hidden=true};
+   button.onclick=()=>{button.focus();show()};
+ }
+}
+document.addEventListener('pointerdown',e=>{
+ if(screen==='route'&&!e.target.closest('.routeHelp'))closeRouteTip();
+},true);
+function editHead(title,text,back='Atlas',info=''){
+ const heading='<h2>'+esc(title)+'</h2>';
+ return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+back+'</button>'+
+   (info?'<div class="routeHelpLine">'+heading+info+'</div>':heading)+(text?'<p class="hint">'+esc(text)+'</p>':'')+'</div>';
+}
 function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><h1>Cormyr</h1><div class="regionMeta"><span class="era">c. 1353 DR</span><span>'+(isDM()?'DM field atlas':campaign.preview?'Player preview':'Player field atlas')+'</span></div></div>'}
 function getSelected(){return selected?journal[selected.type].find(r=>r.id===selected.id):null}
 function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={keyPlace:'Select a location on the map. Press Escape to cancel.',place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';canvas.classList.toggle('drawing',!!action)}
@@ -73,7 +102,15 @@ function renderPanel(){
    panel.innerHTML=editHead(draft.id?'Edit note':'Write a note','Saved in your field journal.')+'<form class="editor"><label>Title<input id="itemName" required maxlength="150" value="'+esc(draft.name)+'"></label><label>Journal note<textarea id="annotation" maxlength="15000">'+esc(draft.note)+'</textarea></label><label>Reference link<input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" value="'+esc(draft.url)+'"></label><div class="btnrow"><button class="btn primary" type="submit">Save note</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
  }
  else if(screen==='marker'){panel.innerHTML=editHead(draft.id?'Edit marker':'Add a marker',draft.point?'Add a name, notes, and links.':'Choose a location on the map.')+'<form class="editor" id="markerForm"><label>Marker name<input id="itemName" required maxlength="100" placeholder="e.g. Old watchtower" value="'+esc(draft.name)+'"></label><label>Marker color<input id="markerColor" type="color" value="'+esc(draft.color||markerColor())+'"></label><label>Notes<textarea id="annotation" maxlength="10000" placeholder="Campaign notes or links…">'+esc(draft.note)+'</textarea></label><label>Reference link <span class="hint">Optional</span><input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" placeholder="www.example.com or https://…" value="'+esc(draft.url)+'"></label><div class="resultBox"><p class="sectionTitle">Location</p><div class="hint">'+(draft.point?'Position selected':'Awaiting map point')+'</div><div class="btnrow">'+iconBtn('setPosition','crosshair',draft.point?'Move marker':'Choose on map')+'</div></div><div class="btnrow"><button class="btn primary" type="submit" '+(!draft.point?'disabled':'')+'>'+ic('save')+'Save marker</button>'+iconBtn('cancel','x','Cancel')+'</div></form>'}
- else if(screen==='route'){panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','Trace a route by clicking on the map to set points. Press ESC when done tracing the route. You can name and save a traced route for use later.')+ '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+routeFields(draft) +'<div class="btnrow">'+iconBtn('traceMap','route','Add points')+('<button class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>')+'</div><div id="routeStats"></div><div class="btnrow"><button id="saveRoute" class="btn primary" type="submit" '+(draft.points.length<2?'disabled':'')+'>'+ic('save')+'Save route</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';updateStats()}
+ else if(screen==='route'){
+   panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','','Atlas',routeInfo('traceHelp','How to trace a route',traceHelp))+
+     '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+
+     routeFields(draft)+'<div class="btnrow routeActions">'+iconBtn('traceMap','route','Add points')+
+     '<button type="button" class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button></div>'+
+     '<div id="routeStats"></div><div class="btnrow"><button id="saveRoute" class="btn primary" type="submit" '+(draft.points.length<2?'disabled':'')+'>'+
+     ic('save')+'Save route</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
+   bindRouteTips();updateStats();
+ }
  else if(screen==='detail'){const item=getSelected();if(!item){setScreen('journal');return}const route=selected.type==='routes';let stats;let html=editHead(route?'Saved route':selected.type==='notes'?'Journal note':'Saved marker','', 'Field journal')+'<div class="editor"><h3 class="coverName">'+esc(item.name)+'</h3>';
   if(route){stats=estimate(item);html+='<p class="hint">'+esc(item.journey?.profile.name||oldModes[item.mode])+' · '+number(item.pace)+' mph</p>'+routeResults(stats,item)}
 
@@ -88,7 +125,10 @@ function renderPanel(){
  panel.querySelectorAll('form button[data-act]').forEach(b=>b.type='button');updatePrompt();
 }
 const feet=n=>(Math.round(n/25)*25).toLocaleString('en-US');
-function statsBox(s,points,water){return '<div class="resultBox"><p class="sectionTitle">Journey estimate</p><div class="metric"><span>Distance</span><b>'+s.distance.toFixed(1)+' mi</b></div><div class="metric"><span>Base travel</span><b>'+hours(s.base)+'</b></div><div class="metric"><span>Difficult terrain</span><b>'+(s.valid?'+'+hours((Math.round(s.total*60)-Math.round(s.base*60))/60):'—')+'</b></div><div class="metric total"><span>Moving time (hourly rate)</span><b>'+(s.valid?hours(s.total):'—')+'</b></div>'+(s.outside>0?'<p class="warn">'+s.outside.toFixed(1)+' mi beyond the base map. Terrain estimates cover the mapped region.</p>':'')+(s.unmatched>=.02?'<p class="warn">'+s.unmatched.toFixed(1)+' mi '+(water?'over land. Trace the waterway or split the journey.':'across open water. Split the crossing into a boat leg.')+'</p>':'')+'</div>'+(points.length>=2&&s.profile.length>1&&s.outside<.02?'<p class="sectionTitle">Elevation profile</p><svg class="profile" id="profile" aria-label="Elevation along the route" viewBox="0 0 240 62" preserveAspectRatio="none"></svg><div class="ends hint"><span>Start</span><span>Peak ≈ '+feet(s.profile.reduce((max,p)=>Math.max(max,p[1]),0))+' ft</span><span>End</span></div>':'')}
+function statsBox(s,points,water,pace){return '<div class="resultBox"><p class="sectionTitle">Journey estimate</p>'+
+ '<div class="metric"><span>Distance</span><b>'+s.distance.toFixed(1)+' mi</b></div>'+
+ '<div class="metric"><span>Base travel</span><b>'+hours(s.distance/pace)+'</b></div>'+
+ '<div class="metric"><span>Difficult terrain</span><b>'+(s.valid?'+'+hours(s.extraMiles/pace):'—')+'</b></div>'+(s.outside>0?'<p class="warn">'+s.outside.toFixed(1)+' mi beyond the base map. Terrain estimates cover the mapped region.</p>':'')+(s.unmatched>=.02?'<p class="warn">'+s.unmatched.toFixed(1)+' mi '+(water?'over land. Trace the waterway or split the journey.':'across open water. Split the crossing into a boat leg.')+'</p>':'')+'</div>'+(points.length>=2&&s.profile.length>1&&s.outside<.02?'<p class="sectionTitle">Elevation profile</p><svg class="profile" id="profile" aria-label="Elevation along the route" viewBox="0 0 240 62" preserveAspectRatio="none"></svg><div class="ends hint"><span>Start</span><span>Peak ≈ '+feet(s.profile.reduce((max,p)=>Math.max(max,p[1]),0))+' ft</span><span>End</span></div>':'')}
 function drawProfile(points){const el=$('profile');if(!el||points.length<2)return;const end=points.at(-1)[0]||1;let max=1;for(const p of points)max=Math.max(max,p[1]);const step=Math.max(1,Math.ceil(points.length/170)),reduced=points.filter((_,i)=>i%step===0);if(reduced.at(-1)!==points.at(-1))reduced.push(points.at(-1));const line=reduced.map(([d,h],i)=>(i?'L':'M')+(240*d/end).toFixed(1)+' '+(60-54*h/max).toFixed(1)).join(' ');el.innerHTML='<path d="'+line+' L240 61 H0 Z" fill="#c2d0ad"/><path d="'+line+'" fill="none" stroke="#577052" stroke-width="1.6"/>'}
 const number=n=>Number(n.toFixed(2)).toLocaleString('en-US');
 function routeFields(route){
@@ -103,7 +143,11 @@ function routeFields(route){
  if(profile.use_paces){
    const options=Object.entries(paces).map(([k,v])=>'<option value="'+k+'" '+(plan.pace===k?'selected':'')+'>'+v.name+'</option>').join('');
    const extra=Array.from({length:17},(_,i)=>'<option value="'+i+'" '+(plan.extra===i?'selected':'')+'>'+i+'</option>').join('');
-   html+='<div class="fieldrow"><label>Travel pace<select id="travelPace">'+options+'</select></label><label>Forced march hours<select id="marchHours">'+extra+'</select></label></div>';
+   const paceField='<label for="travelPace">Travel pace</label>'+routeInfo('paceHelp','About travel pace',marchHelp);
+   const marchField='<label for="marchHours">Forced march hrs</label>'+routeInfo('marchHelp','About forced march hours',marchHelp);
+   html+='<div class="fieldrow routeFields"><div><div class="routeHelpLine">'+paceField+'</div><select id="travelPace">'+options+'</select></div>'+
+     '<div><div class="routeHelpLine">'+marchField+'</div><select id="marchHours">'+extra+'</select></div></div>';
+
  }
  return html;
 }
@@ -117,7 +161,7 @@ function applyMap(){
  view.useGrid=Boolean(map?.use_grid);
 }
 function estimate(route){
- return estimateOnMap(world,route.points,route.mode,Number(route.pace),route.journey?.profile,campaign.mapSettings);
+ return estimateOnMap(world,route.points,route.mode,route.journey?.profile,campaign.mapSettings);
 }
 function routeDistanceLabel(route){
  const scale=campaign.mapSettings?.miles_per_unit;
@@ -126,25 +170,29 @@ function routeDistanceLabel(route){
 function routeResults(stats,route){
  if(!stats)return '<p class="warn">The DM must set the campaign distance scale in Campaign → Map setup before this route can be measured.</p>';
  const plan=route.journey,water=plan?plan.profile.medium==='water':route.mode==='boat';
- const metrics=statsBox(stats,route.points,water);
+ const metrics=statsBox(stats,route.points,water,route.pace);
  if(!plan)return metrics;
  const rate=rates(plan);
- let html='<div class="resultBox"><p class="sectionTitle">'+(plan.profile.use_paces?paces[plan.pace].name+' pace':'Fixed speed')+'</p><p>'+
-   number(rate.day)+' miles per 8-hour day</p></div>';
+ const pace=plan.profile.use_paces?paces[plan.pace]:null;
+ let html='<div class="resultBox"><p class="sectionTitle">'+(pace?pace.name+' pace':'Fixed speed')+'</p><p>'+
+   number(rate.day)+' miles per 8-hour day</p>'+(pace?.effect?'<p class="hint">'+esc(pace.effect)+'</p>':'')+'</div>';
  if(!stats.valid||!stats.distance)return html+metrics;
- const itineraryPlan=itinerary(stats.total*rate.hour,rate.day,rate.hour,plan.extra);
- const {fullDays,lastHours,lastSaves,days}=itineraryPlan;
- const last=Math.min(8+plan.extra,lastHours);
- const dayText=fullDays?fullDays+' full '+(fullDays===1?'day':'days')+(last?' + '+hours(last):''):hours(last);
- html+='<div class="resultBox"><p class="sectionTitle">Daily travel plan</p><p>'+dayText+' · '+days+' travel '+(days===1?'day':'days')+'</p>'+
-   (plan.profile.use_paces?'<p class="hint">After 8 hours of travel you can continue traveling by adding extra hours (forced march).</p>':'');
- if(plan.profile.use_paces){
-   const saves=n=>Array.from({length:n},(_,i)=>'hour '+(9+i)+' (DC '+(11+i)+')').join(', ');
-   if(fullDays&&plan.extra)html+='<p>Each full day, roll at the end of '+saves(plan.extra)+'.</p>';
-   if(lastSaves)html+='<p>On day '+(fullDays+1)+', roll at the end of '+saves(lastSaves)+'.</p>';
+ const {fullDays,lastHours,lastSaves,days}=itinerary(stats.distance+stats.extraMiles,rate.day,rate.hour,plan.extra);
+ const parts=[];
+ if(fullDays)parts.push(fullDays+' full '+(fullDays===1?'day':'days'));
+ if(lastHours||!fullDays)parts.push(lastHours+(lastHours===1?' hr':' hrs'));
+ html+='<div class="resultBox dailyPlan"><p class="sectionTitle">Daily travel plan</p>'+
+   '<p class="travelDays">'+days+' travel '+(days===1?'day':'days')+'</p><p>'+parts.join(' + ')+'</p>';
+ if(pace){
+   if(fullDays&&plan.extra)html+=marchChecks('Each full day',plan.extra);
+   if(lastSaves)html+=marchChecks('Day '+(fullDays+1),lastSaves);
    html+=(fullDays&&plan.extra||lastSaves)?'<p>Each traveler makes a Constitution save. On a failure, they gain one level of exhaustion.</p>':'<p>No forced-march saves on this itinerary.</p>';
  }
  return html+'</div>'+metrics;
+}
+function marchChecks(day,count){
+ const checks=Array.from({length:count},(_,i)=>'<li>end of hr '+(9+i)+' (DC '+(11+i)+')</li>');
+ return '<p class="marchDay">'+day+'</p><ul class="marchChecks">'+checks.join('')+'</ul>';
 }
 function updateStats(){
  if(screen!=='route'||!$('routeStats'))return;
@@ -240,7 +288,9 @@ canvas.addEventListener('pointermove',e=>{if(!view)return;const p=pos(e),old=con
 canvas.addEventListener('pointerup',e=>{const p=pos(e);if(view&&contacts.has(e.pointerId)&&!moved&&!gestureUsed&&e.button===0)activate(...p);contacts.delete(e.pointerId);if(!contacts.size){primary=null;canvas.classList.remove('moving')}});canvas.addEventListener('pointercancel',e=>{contacts.delete(e.pointerId);gestureUsed=true;if(!contacts.size)primary=null;canvas.classList.remove('moving')});
 canvas.addEventListener('pointerleave',()=>{hover=null;invalidate(false)});canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{if(!view)return;e.preventDefault();view.zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?14:1),-250,250)*.0035),...pos(e));invalidate()},{passive:false});
 document.addEventListener('keydown',e=>{
- if(e.key!=='Escape'||screen!=='route'||action!=='route'||document.querySelector('dialog[open]'))return;
+ if(e.key!=='Escape'||screen!=='route'||document.querySelector('dialog[open]'))return;
+ if(closeRouteTip()){e.preventDefault();e.stopPropagation();return}
+ if(action!=='route')return;
  e.preventDefault();e.stopPropagation();action=null;hover=null;updatePrompt();mobilePanel(true);
  $('itemName')?.focus({preventScroll:true});invalidate(false);
 },true);

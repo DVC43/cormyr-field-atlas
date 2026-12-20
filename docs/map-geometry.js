@@ -60,12 +60,12 @@ export function canvasDistance(a,b,world){
 }
 
 // Routes and terrain share a campaign coordinate system independent of artwork.
-export function estimateOnMap(world,points,mode,pace,profileMode,map){
+export function estimateOnMap(world,points,mode,profileMode,map){
   if(!map?.miles_per_unit)return null;
   const factor=map.miles_per_unit;
-  if(map.use_grid&&!map.areas.length)return world.estimate(points,mode,pace,profileMode,factor);
+  if(map.use_grid&&!map.areas.length)return world.estimate(points,mode,profileMode,factor);
   const local=points.map(p=>toCanvasFraction(p,world));
-  let distance=0,adjustment=0,unmatched=0,outside=0,ascent=0;
+  let distance=0,extraMiles=0,unmatched=0,outside=0,ascent=0;
   const profile=[];
   // Older journal records can include points beyond the map.
   const boundary={kind:null,points:[[0,0],[1,0],[1,1],[0,1]]};
@@ -77,16 +77,15 @@ export function estimateOnMap(world,points,mode,pace,profileMode,map){
     if(mid.some(v=>v<0||v>1)){outside+=miles;distance+=miles;continue}
     if(map.use_grid){
       const segment=[fromCanvasFraction(leg.a,world),fromCanvasFraction(leg.b,world)];
-      const stats=world.estimate(segment,mode,pace,profileMode,factor);
+      const stats=world.estimate(segment,mode,profileMode,factor);
       for(const [d,h] of stats.profile)profile.push([distance+d,h]);
       ascent+=stats.ascent;
-      if(leg.kind===null){adjustment+=stats.adjustment;unmatched+=stats.unmatched;distance+=miles;continue}
+      if(leg.kind===null){extraMiles+=stats.extraMiles;unmatched+=stats.unmatched;distance+=miles;continue}
     }
     const kind=leg.kind??0,water=kind===6||kind===7;
     if((profileMode?profileMode.medium==='water':mode==='boat')!==water)unmatched+=miles;
-    else adjustment+=miles/pace*((profileMode?.costs[kind]??([1,1.35,1.28,1.8,1.18,1.65,1.3,1,1.8,1.45,1,1][kind]))-1);
+    else extraMiles+=miles*((profileMode?.costs[kind]??([1,1.35,1.28,1.8,1.18,1.65,1.3,1,1.8,1.45,1,1][kind]))-1);
     distance+=miles;
   }
-  const base=distance/pace;
-  return {distance,base,adjustment,total:base+adjustment,unmatched,outside,ascent,profile,valid:unmatched<.02&&outside<.02};
+  return {distance,extraMiles,unmatched,outside,ascent,profile,valid:unmatched<.02&&outside<.02};
 }

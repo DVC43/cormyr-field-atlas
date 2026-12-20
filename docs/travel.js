@@ -2,9 +2,9 @@ export const terrainNames=['Open lowland','Woodland','Moorland','Marsh','Foothil
 export const landCosts=[1,2,1,2,1,2,1,1,2,1,1,1];
 export const oldModes={walk:'On foot',ride:'Horseback',boat:'Boat'};
 export const paces={
-  slow:{name:'Slow',hourly:2,daily:18},
+  slow:{name:'Slow',hourly:2,daily:18,effect:'The party can use stealth.'},
   normal:{name:'Normal',hourly:3,daily:24},
-  fast:{name:'Fast',hourly:4,daily:30}
+  fast:{name:'Fast',hourly:4,daily:30,effect:'Subtract 5 from passive Wisdom (Perception).'}
 };
 export function copyMode(mode){
   const costs=mode?.costs;
@@ -28,12 +28,20 @@ export function rates(plan){
 // For daily planning, prorate the printed Day distance over the first eight hours.
 // Extra hours use the Hour column as the 2014 forced-march rule specifies.
 export function itinerary(workMiles,dayMiles,hourMiles,extraHours){
+  const hoursPerDay=8+extraHours;
   const capacity=dayMiles+extraHours*hourMiles;
-  const fullDays=Math.floor(workMiles/capacity+1e-10);
+  let fullDays=Math.floor(workMiles/capacity);
   const remainder=Math.max(0,workMiles-fullDays*capacity);
-  const lastHours=remainder<1e-8?0:Math.min(remainder/dayMiles,1)*8+Math.max(0,remainder-dayMiles)/hourMiles;
-  const lastSaves=Math.max(0,Math.floor(lastHours-8+1e-9));
-  return {fullDays,lastHours,lastSaves,days:fullDays+(lastHours>0?1:0)};
+  const exactHours=Math.min(remainder/dayMiles,1)*8+Math.max(0,remainder-dayMiles)/hourMiles;
+  // The 31st completed minute rounds up. Allow for floating-point noise at the boundary.
+  const minutes=Math.floor(exactHours*60+1e-8);
+  let lastHours=Math.floor((minutes+29)/60);
+  if(lastHours===hoursPerDay){
+    fullDays++;
+    lastHours=0;
+  }
+  const days=Math.max(workMiles>0?1:0,fullDays+(lastHours>0?1:0));
+  return {fullDays,lastHours,lastSaves:Math.max(0,lastHours-8),days};
 }
 export function sampleCost(mode,biome,form,road,trail,river){
   const wet=biome===6||biome===7;
