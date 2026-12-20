@@ -8,6 +8,7 @@ export class MapRenderer {
     this.images = {};
     this.layers = {contour: false};
     this.overlays = [];
+    this.minZoom=.52;this.maxZoom=14;
     this.cam = {x: world.w / 2, y: world.h / 2, zoom: 1};
 
     const deviceLimit = matchMedia('(max-width:690px)').matches ? 2560 : 4096;
@@ -19,9 +20,6 @@ export class MapRenderer {
   compose() {
     const {width, height} = this.plate;
     const ctx = this.plate.getContext('2d');
-    const draw = image => {
-      if (image) ctx.drawImage(image, 0, 0, width, height);
-    };
     ctx.clearRect(0, 0, width, height);
     ctx.imageSmoothingQuality = 'high';
     for (const art of this.overlays) {
@@ -31,7 +29,9 @@ export class MapRenderer {
       ctx.drawImage(art.image, art.x*width/100, art.y*height/100, art.width*width/100, art.height*height/100);
       ctx.restore();
     }
-    if (this.layers.contour) draw(this.images.contour);
+    if (this.layers.contour && this.useGrid && this.images.contour) {
+      ctx.drawImage(this.images.contour,0,0,width,height);
+    }
   }
 
   resize(w, h, dpr) {
@@ -46,8 +46,11 @@ export class MapRenderer {
   home(fill = false) {
     const {w, h} = this.world;
     const fillZoom = Math.max(this.w / w, this.h / h) / this.scaleBase;
-    this.cam = {x: w / 2, y: h / 2, zoom: fill ? clamp(fillZoom, 1, 2.8) : 0.96};
+    this.cam = {x: w / 2, y: h / 2, zoom: this.limitZoom(fill ? clamp(fillZoom, 1, 2.8) : 0.96)};
   }
+
+  limitZoom(value){return clamp(value,this.minZoom,this.maxZoom)}
+  setLimits(min,max){this.minZoom=min;this.maxZoom=max;this.cam.zoom=this.limitZoom(this.cam.zoom)}
 
   get scale() {
     return this.scaleBase * this.cam.zoom;
@@ -73,7 +76,7 @@ export class MapRenderer {
 
   zoom(factor, x = this.w / 2, y = this.h / 2) {
     const before = this.worldAt(x, y);
-    this.cam.zoom = clamp(this.cam.zoom * factor, .52, 14);
+    this.cam.zoom = this.limitZoom(this.cam.zoom * factor);
     const after = this.worldAt(x, y);
     this.cam.x = clamp(this.cam.x + before[0] - after[0], 0, this.world.w);
     this.cam.y = clamp(this.cam.y + before[1] - after[1], 0, this.world.h);

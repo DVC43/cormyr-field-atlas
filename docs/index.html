@@ -26,6 +26,7 @@
     <div class="viewbar"><button class="mobileOnly" id="toolsBtn" aria-label="Open atlas tools"><i data-icon="sliders"></i></button></div>
     <div id="north" role="img" aria-label="North"><span>N</span><svg viewBox="0 0 26 32" aria-hidden="true"><path d="M13 1 21 27 13 22Z" fill="#2c4d42"/><path d="m13 1-8 26 8-5Z" fill="#a4a48b" stroke="#476154" stroke-width=".7"/></svg></div>
     <div class="nav-stack"><button id="plus" aria-label="Zoom in" title="Zoom in"><i data-icon="plus"></i></button><button id="minus" aria-label="Zoom out" title="Zoom out"><i data-icon="minus"></i></button><button id="fit" aria-label="Fit region" title="Fit region"><i data-icon="fit"></i></button></div>
+    <div id="mapEditToolbar" role="group" aria-label="Map drawing controls" hidden></div>
     <div id="mapPrompt" role="status" hidden></div>
     <div id="load" role="status">Opening atlas…</div>
     <div class="mapfoot"><div id="scale"><span id="scaleText">Miles</span><span id="scaleLine"></span></div></div>
@@ -38,5 +39,5 @@
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
 {"imports":{"./config.js":"./config.js?v=cf51181"}}
 </script>
-<script type="module" src="./app.js?v=travel-settings"></script>
+<script type="module" src="./app.js?v=map-controls"></script>
 </body></html>

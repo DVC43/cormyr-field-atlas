@@ -53,6 +53,7 @@ export async function change(table,fields,prior,remove=false){
   if(!row) throw new Error('This entry changed or access was removed. Reopen it to see the latest version.');
   return row;
 }
+export const markerColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value.toLowerCase():'#365a47';
 const point=p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000);
 export function journalData(kind,data,reading=false){
   if(!data||typeof data.name!=='string'||!data.name.trim()||data.name.length>150) throw new Error('Enter a title of 1–150 characters.');
@@ -60,7 +61,7 @@ export function journalData(kind,data,reading=false){
   const url=referenceURL(raw)||(reading?raw:'');
   if(!reading&&raw&&(!url||url.length>3000))throw new Error('Use www.example.com or an HTTP or HTTPS address of up to 3000 characters.');
   const record={name:data.name.trim(),note:String(data.note||'').slice(0,kind==='notes'?15000:10000),url};
-  if(kind==='markers' && point(data.point)) return {...record,point:data.point};
+  if(kind==='markers' && point(data.point)) return {...record,point:data.point,color:markerColor(data.color)};
   if(kind==='routes'&&Array.isArray(data.points)&&data.points.length>=2&&data.points.length<=4000&&data.points.every(point)){
     if(data.journey){
       const saved=journey(data.journey.profile,data.journey.pace,data.journey.extra);
@@ -73,16 +74,26 @@ export function journalData(kind,data,reading=false){
   throw new Error('The map coordinates or travel settings are invalid.');
 }
 export async function loadRecords(){
-  const [art,journal,types,places,modes]=await Promise.all(['atlas_artwork','atlas_journal','atlas_key_types','atlas_places','atlas_travel_modes'].map(rows));
+  const [art,journal,types,places,modes,profiles]=await Promise.all(['atlas_artwork','atlas_journal','atlas_key_types','atlas_places','atlas_travel_modes','atlas_map_profiles'].map(rows));
   const result={markers:[],routes:[],notes:[]};
   for(const row of journal){
     if(campaign.preview&&!row.player_entry)continue;
-    try{result[row.kind].push({...journalData(row.kind,row.data,true),id:row.id,version:row.version,owner_id:row.owner_id,owner_email:row.owner_email})}
+    try{
+      const data=journalData(row.kind,row.data,true);
+      if(data.journey){
+        const current=modes.find(mode=>mode.id===data.mode);
+        if(current){
+          data.journey=journey(current,data.journey.pace,data.journey.extra);
+          data.pace=rates(data.journey).hour;
+        }
+      }
+      result[row.kind].push({...data,id:row.id,version:row.version,owner_id:row.owner_id,owner_email:row.owner_email});
+    }
     catch{ /* Skip malformed legacy entries so the remaining journal can open. */ }
   }
   art.sort((a,b)=>(a.layer_order??0)-(b.layer_order??0)||a.id.localeCompare(b.id));
   modes.sort((a,b)=>(Number(b.id==='walk')-Number(a.id==='walk')||a.name.localeCompare(b.name)||a.id.localeCompare(b.id)));
-  return {art,journal:result,types,places,modes};
+  return {art,journal:result,types,places,modes,mapSettings:profiles[0]};
 }
 export async function importPlate(fileList,report){
   const files=[...fileList].map(file=>({file,path:file.webkitRelativePath.split('/').slice(1).join('/')}));
