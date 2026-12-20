@@ -4,13 +4,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
 <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=adeefb59f7a1">
 </head>
 <body>
 <header class="mast">
   <div class="brand"><img src="./assets/compass.svg" width="43" height="43" alt=""><span>Field Atlas</span></div>
-  <nav class="tabs" aria-label="Workspace"><button id="atlasTab" class="tab active" aria-pressed="true"><i data-icon="map"></i>Atlas</button><button id="journalTab" class="tab" aria-pressed="false"><i data-icon="book"></i>Field journal</button></nav>
-  <button class="about" id="campaignBtn" hidden><i data-icon="sliders"></i><span>Campaign</span></button><button class="about" id="aboutBtn"><i data-icon="info"></i><span>Atlas notes</span></button>
+  <nav class="tabs" aria-label="Workspace"><button id="atlasTab" class="tab active" aria-pressed="true"><i data-icon="map"></i>Atlas</button><button id="journalTab" class="tab" aria-pressed="false"><i data-icon="book"></i>Field Journal</button></nav>
+  <button class="about" id="campaignBtn" aria-label="Campaign" hidden><i data-icon="sliders"></i><span>Campaign</span></button><button class="about" id="playerSignOut" hidden>Sign out</button><button class="about" id="aboutBtn" aria-label="About"><i data-icon="info"></i><span>About</span></button>
 </header>
 <section id="gate" aria-labelledby="gateTitle"><div class="gateCard"><img src="./assets/compass.svg" width="58" height="58" alt=""><p class="overline">Forgotten Realms · c. 1353 DR</p><h1 id="gateTitle">Cormyr Field Atlas</h1><p id="gateText" role="status">Opening your campaign…</p><form id="loginForm" hidden>
 <label>Select User<select id="atlasUser" required><option value="">Select a user</option></select></label>
@@ -31,12 +31,34 @@
     <div class="mapfoot"><div id="scale"><span id="scaleText">Miles</span><span id="scaleLine"></span></div></div>
   </section>
 </main>
-<dialog id="notesDialog"><div class="dialogHead"><div><p class="overline">Cartography</p><h2>Atlas notes</h2></div><button id="closeNotes" aria-label="Close notes" class="iconbutton"><i data-icon="x"></i></button></div><div id="notesBody"></div></dialog>
+<dialog id="notesDialog" aria-labelledby="aboutTitle">
+  <div class="dialogHead"><h2 id="aboutTitle">About</h2><button id="closeNotes" aria-label="Close About" class="iconbutton"><i data-icon="x"></i></button></div>
+  <div id="aboutDefault">
+    <p>Map B depicts Cormyr circa 1353 DR. The illustrated base credits Adam Whitehead (2022). Elevations are inferred.</p>
+    <h3>Travel</h3><p>Trace a route at each turn. The DM manages the campaign scale and terrain in Campaign → Map setup. Saved routes use the current map settings.</p>
+    <h3>Field Journal</h3><p>Markers, routes, notes, and reference links are saved to your campaign account. The DM can review and edit player entries.</p>
+  </div>
+  <p id="aboutText" hidden></p>
+  <button id="editAbout" type="button" class="btn" hidden>Edit About</button>
+  <form id="aboutForm" class="editor" hidden>
+    <label>About text<textarea id="aboutInput" rows="10" maxlength="15000"></textarea></label>
+    <div class="btnrow"><button class="btn primary" type="submit">Save changes</button><button id="cancelAbout" type="button" class="btn">Cancel</button></div>
+  </form>
+  <p id="aboutStatus" class="hint" role="status"></p>
+</dialog>
+<dialog id="colorDialog" aria-labelledby="colorTitle">
+  <div class="dialogHead"><h2 id="colorTitle">Marker color</h2></div>
+  <form id="colorForm" class="editor">
+    <div id="colorPresets" role="group" aria-label="Preset colors"></div>
+    <label>Custom hex color<input id="colorHex" type="text" required pattern="#?[0-9A-Fa-f]{6}" maxlength="7" title="Enter six hexadecimal digits, such as #365a47" placeholder="#365a47" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+    <div class="btnrow"><button class="btn primary" type="submit">Save color</button><button type="button" id="cancelColor" class="btn">Cancel</button></div>
+  </form>
+</dialog>
 <dialog id="referenceDialog" class="mapReference"><div class="dialogHead"><div><button id="keyBack" type="button" class="backbtn" hidden>← Back</button><h2 id="keyTitle">Map Key</h2></div><button id="closeReference" class="iconbutton" aria-label="Close map reference">✕</button></div><div id="referenceContent"></div><p id="keyStatus" role="status" class="hint"></p></dialog>
-<dialog id="campaignDialog"><div class="dialogHead"><div><button class="backbtn" id="campaignBack" hidden type="button">← Back</button><h2 id="campaignTitle">Campaign</h2></div><button class="iconbutton" id="closeCampaign" aria-label="Close campaign settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
+<dialog id="campaignDialog" aria-labelledby="campaignTitle"><div class="dialogHead"><div><button class="backbtn" id="campaignBack" hidden type="button">← Back</button><h2 id="campaignTitle">Campaign</h2></div><button class="iconbutton" id="closeCampaign" aria-label="Close campaign settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
 {"imports":{"./config.js":"./config.js?v=cf51181"}}
 </script>
-<script type="module" src="./app.js?v=map-controls"></script>
+<script type="module" src="./app.js?v=342932bb8cad"></script>
 </body></html>
