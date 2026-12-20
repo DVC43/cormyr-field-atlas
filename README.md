@@ -4,7 +4,7 @@ An interactive campaign map of Cormyr circa 1353 DR. The viewer runs on GitHub P
 
 ## Using the campaign
 
-On the sign-in screen, choose a name under **Select User** and use **Enter Atlas**. Select **Dungeon Master** to use the DM password. A new player may set a password or enter by name. Returning name-only players can enter immediately. Anyone with the atlas URL can act as a name-only player. Protected accounts use their current password. **Other existing account** supports older username or email logins.
+On the sign-in screen, choose a name under **Select User** and use **Enter Atlas**. Select **Dungeon Master** to use the DM password. A new player may set a password or enter by name. Returning name-only players can enter immediately. Anyone with the atlas URL can act as a name-only player. Protected accounts use their current password. Older players registered with an email address can select their assigned **Player** label. If the directory is unavailable, **Retry user list** reloads it.
 
 In **Campaign → Manage players**, add a username or open an existing player to set or clear their password or remove them. Removing a player keeps their journal entries under the original author. Players can read the party’s markers, routes and notes, and edit or delete their own entries. The DM can edit player entries. DM-authored journal entries stay private to the DM.
 
