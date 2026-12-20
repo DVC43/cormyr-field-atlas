@@ -2,9 +2,9 @@ export const terrainNames=['Open lowland','Woodland','Moorland','Marsh','Foothil
 export const landCosts=[1,2,1,2,1,2,1,1,2,1,1,1];
 export const oldModes={walk:'On foot',ride:'Horseback',boat:'Boat'};
 export const paces={
-  slow:{name:'Slow',feet:200,hourly:2,daily:18,effect:'The party can use stealth.'},
-  normal:{name:'Normal',feet:300,hourly:3,daily:24,effect:''},
-  fast:{name:'Fast',feet:400,hourly:4,daily:30,effect:'Subtract 5 from passive Wisdom (Perception).'}
+  slow:{name:'Slow',hourly:2,daily:18},
+  normal:{name:'Normal',hourly:3,daily:24},
+  fast:{name:'Fast',hourly:4,daily:30}
 };
 export function copyMode(mode){
   const costs=mode?.costs;
@@ -21,7 +21,7 @@ export function journey(mode,pace='normal',extra=0){
 }
 export function rates(plan){
   const row=paces[plan.pace],scale=plan.profile.mph/3;
-  return {minute:row.feet*scale,hour:row.hourly*scale,day:row.daily*scale};
+  return {hour:row.hourly*scale,day:row.daily*scale};
 }
 
 // Each mile of difficult ground consumes two ordinary miles of the day's allowance at 2×.

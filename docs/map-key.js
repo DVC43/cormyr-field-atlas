@@ -19,6 +19,8 @@ const check = (id,label,on) => '<label class="inlineCheck"><input type="checkbox
 const fileInput = (id,label,required=false) => '<label>'+label+'<input id="'+id+'" type="file" accept="'+imageTypes+'" '+(required?'required':'')+'></label>';
 const image = (path,label,css) => path?'<img data-media="'+esc(path)+'" class="'+css+'" alt="'+esc(label)+'">':'';
 const prose = text => '<p class="noteText">'+linkedNotes(text,esc)+'</p>';
+// Screen pixels. The icon grows smoothly from fit zoom to 4×, then stays legible without covering more map.
+const iconSize = zoom => 28*Math.sqrt(Math.min(4,Math.max(1,zoom)));
 const compareName = field => (a,b)=>a[field].localeCompare(b[field]);
 
 function listen(id,handler,event='click'){
@@ -202,7 +204,7 @@ export class MapKey {
       '<div class="btnrow">'+button('locatePlace','Show on map')+(isDM()?button('editPlace','Edit location')+button('movePlace','Move location')+button('deletePlace','Delete location'):'')+'</div>'+
       prose(place.pc_details)+(link?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(link)+'">Open reference link</a></p>':'')+
       (isDM()&&secret?.dm_details?'<h3>DM only</h3>'+prose(secret.dm_details):'');
-    for(const kind of k.enabled){
+    for(const kind of (place.enabled_fields??k.enabled)){
       if(kind==='image')body+=image(section(kind)?.image_path||k.image_path,place.name+' location image','keyPhoto');
       else if(groups[kind])body+=table(kind,section(kind)?.entries||[]);
     }
@@ -244,14 +246,25 @@ export class MapKey {
     if(!isDM())return;
     const section=kind=>sections.find(s=>s.kind===kind);
     const priorImage=section('image')?.image_path;
-    const fields=k.enabled.map(kind=>kind==='image'?image(priorImage||k.image_path,'Location image','keyPhoto')+fileInput('placeImage','Location image (optional)')+
-      (priorImage?check('clearPlaceImage','Remove location image and use key default',false):''):table(kind,section(kind)?.entries||[],true)).join('');
+    const kinds=Object.keys(options),enabled=p.enabled_fields??k.enabled;
+    const controls='<fieldset><legend>Optional fields for this location</legend>'+
+      check('inheritFields','Use Map Key defaults',p.enabled_fields==null)+kinds.map(kind=>check('field-'+kind,options[kind],enabled.includes(kind))).join('')+
+      '<p class="hint">Turn a field off to hide it. Its saved contents return when you turn it on again.</p></fieldset>';
+    const fields=kinds.map(kind=>'<div id="section-'+kind+'" '+(enabled.includes(kind)?'':'hidden')+'>'+(kind==='image'?image(priorImage||k.image_path,'Location image','keyPhoto')+fileInput('placeImage','Location image (optional)')+
+      (priorImage?check('clearPlaceImage','Remove location image and use key default',false):''):table(kind,section(kind)?.entries||[],true))+'</div>').join('');
     const back=()=>p.id?this.detail(this.places.find(v=>v.id===p.id)||p).catch(e=>this.api.notify(e.message)):this.list();
     this.show('edit',p.id?'Edit location':'Place '+k.label,'<form id="placeForm">'+textField('placeName','Location name',p.name,150)+
       check('revealed','Reveal to players',p.revealed)+area('pcDetails','Player details',p.pc_details,30000)+area('dmDetails','DM-only details',secret?.dm_details,30000)+
-      '<label>Reference link (optional)<input id="placeLink" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" value="'+esc(p.reference)+'"></label>'+fields+
+      '<label>Reference link (optional)<input id="placeLink" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" value="'+esc(p.reference)+'"></label>'+controls+fields+
       '<button type="submit" class="btn primary">Save location</button></form>',back);
-    for(const kind of k.enabled.filter(id=>groups[id])){
+    const selected=()=>kinds.filter(kind=>$('field-'+kind).checked);
+    const showFields=()=>kinds.forEach(kind=>{$('section-'+kind).hidden=!$('field-'+kind).checked});
+    $('inheritFields').onchange=()=>{
+      if($('inheritFields').checked)for(const kind of kinds)$('field-'+kind).checked=k.enabled.includes(kind);
+      showFields();
+    };
+    for(const kind of kinds)$('field-'+kind).onchange=()=>{$('inheritFields').checked=false;showFields()};
+    for(const kind of Object.keys(groups)){
       listen('add-'+kind,()=>$('rows-'+kind).insertAdjacentHTML('beforeend',rowFields(kind)));
     }
     $('placeForm').addEventListener('click',e=>{if(e.target.closest('[data-remove]'))e.target.closest('tr').remove()});
@@ -261,8 +274,8 @@ export class MapKey {
       const reference=referenceURL(raw)||'';
       if(raw&&!reference)throw new Error('Use www.example.com or an HTTP or HTTPS address.');
       const payload={id,type_id:k.id,x:p.x,y:p.y,name:$('placeName').value.trim(),revealed:$('revealed').checked,pc_details:$('pcDetails').value,
-        dm_details:$('dmDetails').value,reference,sections:{}};
-      for(const kind of k.enabled){
+        dm_details:$('dmDetails').value,reference,enabled_fields:$('inheritFields').checked?null:selected(),sections:{}};
+      for(const kind of selected()){
         if(kind==='image'){
           const file=$('placeImage').files[0];
           payload.sections.image=file?await uploadImage(file):$('clearPlaceImage')?.checked?null:priorImage||null;
@@ -277,24 +290,26 @@ export class MapKey {
     },'submit');
   }
   draw(ctx,view){
+    const size=iconSize(view.cam.zoom),radius=size/2+1;
     const icons=new Map(this.types.map(k=>[k.id,this.icons.get(k.icon_path)]));
     ctx.save();
     for(const p of this.places){
       const [x,y]=view.project(p.x*view.world.w,p.y*view.world.h);
-      if(x < -15||y < -15||x>view.w+15||y>view.h+15)continue;
+      if(x < -radius||y < -radius||x>view.w+radius||y>view.h+radius)continue;
       const img=icons.get(p.type_id);
       ctx.globalAlpha=p.revealed?1:0.62;
       if(img){
-        const scale=28/Math.max(img.naturalWidth,img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;
+        const scale=size/Math.max(img.naturalWidth,img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;
         ctx.drawImage(img,x-w/2,y-h/2,w,h);
-      }else{ctx.beginPath();ctx.arc(x,y,7,0,2*Math.PI);ctx.fillStyle='#294d3f';ctx.fill();ctx.strokeStyle='#fff5d7';ctx.stroke()}
+      }else{ctx.beginPath();ctx.arc(x,y,size/4,0,2*Math.PI);ctx.fillStyle='#294d3f';ctx.fill();ctx.strokeStyle='#fff5d7';ctx.stroke()}
     }
     ctx.restore();
   }
   openAt(x,y,view){
+    const radius=iconSize(view.cam.zoom)/2+1;
     const p=this.places.findLast(p=>{
       const [sx,sy]=view.project(p.x*view.world.w,p.y*view.world.h);
-      return Math.abs(sx-x)<=15&&Math.abs(sy-y)<=15;
+      return Math.abs(sx-x)<=radius&&Math.abs(sy-y)<=radius;
     });
     if(!p)return false;
     this.detail(p).catch(err=>this.api.notify(err.message));return true;
