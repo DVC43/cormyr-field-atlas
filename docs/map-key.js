@@ -78,12 +78,12 @@ export class MapKey {
       this.api.loadIcon(k.icon_path).then(img=>{this.icons.set(k.icon_path,img);this.api.redraw()}).catch(()=>this.icons.delete(k.icon_path));
     }
     if(!$('referenceDialog').open)return;
-    if(this.page==='key'||this.page==='reference'){
+    if(['key','reference','locations'].includes(this.page)){
       if(this.listStamp!==this.stamp(this.page))this.list(this.page);
     }
     if(this.page==='detail'){
       const place=this.places.find(p=>p.id===this.placeId);
-      if(!place){this.list('reference');return}
+      if(!place){this.list(this.placeList());return}
       this.detail(place,true).catch(err=>this.api.notify(err.message));
     }
   }
@@ -100,34 +100,38 @@ export class MapKey {
       assetURL(img.dataset.media).then(url=>{if(img.isConnected)img.src=url}).catch(()=>{if(img.isConnected)img.alt+=' (image unavailable)'});
     }
   }
+  placeList(){return isDM()?'locations':'reference'}
   stamp(page){
-    return JSON.stringify([this.types.map(k=>[k.id,k.version]),page==='reference'?this.places.map(p=>[p.id,p.version]):[]]);
+    return JSON.stringify([this.types.map(k=>[k.id,k.version]),page==='locations'?this.places.map(p=>[p.id,p.version]):[]]);
   }
-  list(page){
+  list(requested){
+    const page=isDM()?(requested==='locations'?'locations':'key'):'reference';
     this.listStamp=this.stamp(page);
-    const key=page==='key';
-    let body='<div class="btnrow">'+button('keyOther',key?'Map Reference':'Map Key')+(key&&isDM()?button('newKey','New key entry'):'')+'</div>';
-    if(key){
-      body+=this.types.map((k,i)=>'<section class="keyItem">'+image(k.icon_path,'','keyIcon')+'<div><h3>'+esc(k.label)+'</h3>'+prose(k.details)+
-        (k.image_path?image(k.image_path,k.label+' reference image','keyPhoto'):'')+
-        (isDM()?'<div class="btnrow">'+button('editType-'+i,'Edit key entry')+button('placeType-'+i,'Place on map')+'</div>':'')+'</div></section>').join('');
-      if(!this.types.length)body+=prose(isDM()?'Add a key entry to choose its icon and location fields.':'The key will show icons for revealed locations.');
-    }else{
-      body+=this.places.map((p,i)=>{const k=this.types.find(v=>v.id===p.type_id);
-        return '<button type="button" class="savedRow" id="place-'+i+'">'+image(k?.icon_path,'','keyIcon')+'<span>'+esc(p.name)+'<small>'+esc(k?.label)+(isDM()?' · '+(p.revealed?'Revealed':'DM only'):'')+'</small></span></button>';
-      }).join('');
-      if(!this.places.length)body+=prose(isDM()?'Place a Map Key entry on the map to add a location.':'No locations have been revealed.');
-    }
-    this.show(page,key?'Map Key':'Map Reference',body);
-    listen('keyOther',()=>this.list(key?'reference':'key'));
-    if(key&&isDM()){
-      listen('newKey',()=>this.editType());
-      this.types.forEach((k,i)=>{
-        listen('editType-'+i,()=>this.editType(k));
-        listen('placeType-'+i,()=>this.choose((x,y)=>this.editPlace(k,{x,y})));
+    if(page==='locations'){
+      const types=new Map(this.types.map(k=>[k.id,k]));
+      const locations=this.places.map((p,i)=>{
+        const k=types.get(p.type_id);
+        return '<button type="button" class="savedRow" id="place-'+i+'">'+image(k?.icon_path,'','keyIcon')+
+          '<span>'+esc(p.name)+'<small>'+esc(k?.label)+' · '+(p.revealed?'Revealed':'DM only')+'</small></span></button>';
       });
+      this.show(page,'Placed locations',locations.join('')||prose('Place a Map Key entry on the map to add a location.'),()=>this.list());
+      this.places.forEach((p,i)=>listen('place-'+i,()=>this.detail(p)));
+      return;
     }
-    if(!key)this.places.forEach((p,i)=>listen('place-'+i,()=>this.detail(p)));
+    const editing=page==='key';
+    let body=editing?'<div class="btnrow">'+button('newKey','New key entry')+button('showLocations','Placed locations')+'</div>':'';
+    body+=this.types.map((k,i)=>'<section class="keyItem">'+image(k.icon_path,'','keyIcon')+'<div><h3>'+esc(k.label)+'</h3>'+
+      (k.details?prose(k.details):'')+(editing?image(k.image_path,k.label+' reference image','keyPhoto')+
+      '<div class="btnrow">'+button('editType-'+i,'Edit key entry')+button('placeType-'+i,'Place on map')+'</div>':'')+'</div></section>').join('');
+    if(!this.types.length)body+=prose(editing?'Add a key entry to choose its icon and location fields.':'Symbols appear here when a location is revealed on the map.');
+    this.show(page,editing?'Map Key':'Map Reference',body);
+    if(!editing)return;
+    listen('showLocations',()=>this.list('locations'));
+    listen('newKey',()=>this.editType());
+    this.types.forEach((k,i)=>{
+      listen('editType-'+i,()=>this.editType(k));
+      listen('placeType-'+i,()=>this.choose((x,y)=>this.editPlace(k,{x,y})));
+    });
   }
   choose(callback){
     this.onPick=callback;
@@ -139,12 +143,14 @@ export class MapKey {
     if(fn)Promise.resolve(fn(x,y)).catch(err=>this.api.notify(err.message));
   }
   editType(k){
+    if(!isDM())return;
     const enabled=k?.enabled||[];
     this.show('edit',k?'Edit key entry':'New key entry','<form id="keyForm">'+textField('keyLabel','Icon label',k?.label,120)+
       image(k?.icon_path,'Current icon','keyIcon')+fileInput('keyIcon',k?'Replace icon (optional)':'Icon image',!k)+area('keyDetails','Icon details (optional)',k?.details,15000)+
       '<fieldset><legend>Optional location fields</legend>'+Object.entries(options).map(([id,title])=>check('enable-'+id,title,enabled.includes(id))).join('')+'</fieldset>'+
       '<div id="keyDefault">'+image(k?.image_path,'Current default image','keyPhoto')+fileInput('typeImage','Default location image (optional)')+(k?.image_path?check('clearDefault','Remove default image',false):'')+'</div>'+
-      '<button type="submit" class="btn primary">Save key entry</button></form>',()=>this.list('key'));
+      '<button type="submit" class="btn primary">Save key entry</button></form>'+(k?button('deleteKey','Delete key type'):''),()=>this.list());
+    if(k)listen('deleteKey',()=>this.deleteType(k));
     const toggle=()=>$('keyDefault').hidden=!$('enable-image').checked;
     toggle();$('enable-image').onchange=toggle;
     listen('keyForm',async()=>{
@@ -154,15 +160,26 @@ export class MapKey {
       fields.image_path=fields.enabled.includes('image')?(file?await uploadImage(file):previous||null):null;
       fields.icon_path=icon?await uploadImage(icon):k.icon_path;
       await change('atlas_key_types',fields,k);
-      await this.api.refresh();this.list('key');
+      await this.api.refresh();this.list();
     },'submit');
+  }
+  async deleteType(k){
+    if(!isDM())return;
+    const placements=this.places.filter(p=>p.type_id===k.id);
+    const count=placements.length;
+    const scope=count===1?'its 1 placed location':'all '+count+' placed locations';
+    if(!confirm('Delete the “'+k.label+'” key type and '+scope+'? Party notes will move to the field journal under their original authors.'))return;
+    const expected=Object.fromEntries(placements.map(p=>[p.id,p.version]));
+    const archived=checked(await db.rpc('atlas_delete_key_type',{key_id:k.id,expected_version:k.version,expected_places:expected}));
+    await this.api.refresh();this.list();
+    this.api.notify('Key deleted. '+count+' '+(count===1?'location':'locations')+' removed. '+archived+' party '+(archived===1?'note':'notes')+' moved to the field journal.');
   }
   async detail(place,background=false){
     const k=this.types.find(t=>t.id===place.type_id);
-    if(!k)return this.list('reference');
+    if(!k)return this.list(this.placeList());
     if(!background){
       this.detailStamp=null;this.placeId=place.id;
-      this.show('detail',place.name,'<p>Loading location…</p>',()=>this.list('reference'));
+      this.show('detail',place.name,'<p>Loading location…</p>',()=>this.list(this.placeList()));
     }
     const token=++this.epoch;
     const [sections,secret,notes]=await Promise.all([
@@ -195,7 +212,7 @@ export class MapKey {
     const own=notes.find(n=>n.author_id===campaign.user.id);
     this.notePrior=pending?pending.prior:own;
     if(!isDM()&&!campaign.preview)body+='<form id="noteForm">'+area('locationNote','Your note',this.notePrior?.body,15000)+'<div class="btnrow"><button class="btn primary" type="submit">Save my note</button>'+(this.notePrior?button('deleteNote','Delete my note'):'')+'</div></form>';
-    this.show('detail',place.name,body,()=>this.list('reference'));
+    this.show('detail',place.name,body,()=>this.list(this.placeList()));
     if(pending)$('locationNote').value=pending.text;
     if(focused){$('locationNote').focus({preventScroll:true});$('locationNote').setSelectionRange(...cursor)}
     listen('locatePlace',()=>{$('referenceDialog').close();this.api.locate(place)});
@@ -204,7 +221,7 @@ export class MapKey {
       listen('deletePlace',async()=>{
         if(!confirm('Delete '+place.name+' from the map? Party notes will move to the field journal under their original authors. The Map Key icon will stay available.'))return;
         const archived=checked(await db.rpc('atlas_delete_place',{place:place.id,expected_version:place.version}));
-        await this.api.refresh();this.list('reference');
+        await this.api.refresh();this.list(this.placeList());
         this.api.notify('Location deleted. '+archived+' party '+(archived===1?'note':'notes')+' moved to the field journal.');
       });
       listen('movePlace',()=>this.choose((x,y)=>this.editPlace(k,{...place,x,y},sections,secret)));
@@ -224,11 +241,12 @@ export class MapKey {
     }
   }
   editPlace(k,p,sections=[],secret=null){
+    if(!isDM())return;
     const section=kind=>sections.find(s=>s.kind===kind);
     const priorImage=section('image')?.image_path;
     const fields=k.enabled.map(kind=>kind==='image'?image(priorImage||k.image_path,'Location image','keyPhoto')+fileInput('placeImage','Location image (optional)')+
       (priorImage?check('clearPlaceImage','Remove location image and use key default',false):''):table(kind,section(kind)?.entries||[],true)).join('');
-    const back=()=>p.id?this.detail(this.places.find(v=>v.id===p.id)||p).catch(e=>this.api.notify(e.message)):this.list('key');
+    const back=()=>p.id?this.detail(this.places.find(v=>v.id===p.id)||p).catch(e=>this.api.notify(e.message)):this.list();
     this.show('edit',p.id?'Edit location':'Place '+k.label,'<form id="placeForm">'+textField('placeName','Location name',p.name,150)+
       check('revealed','Reveal to players',p.revealed)+area('pcDetails','Player details',p.pc_details,30000)+area('dmDetails','DM-only details',secret?.dm_details,30000)+
       '<label>Reference link (optional)<input id="placeLink" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" value="'+esc(p.reference)+'"></label>'+fields+
@@ -255,7 +273,7 @@ export class MapKey {
       checked(await db.rpc('atlas_save_place',{payload,expected_version:p.version||null,expected_type_version:k.version}));
       await this.api.refresh();
       const saved=this.places.find(v=>v.id===id);
-      if(saved)await this.detail(saved);else this.list('reference');
+      if(saved)await this.detail(saved);else this.list(this.placeList());
     },'submit');
   }
   draw(ctx,view){
