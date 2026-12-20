@@ -1,6 +1,6 @@
 import {db,checked} from './campaign.js';
 import {supabaseUrl} from './config.js';
-import {playerAccount,signInAccount} from './usernames.js';
+import {playerAccount} from './usernames.js';
 
 export async function playerRequest(action,body={},admin=false){
   const headers={'Content-Type':'application/json'};
@@ -17,14 +17,11 @@ export async function playerRequest(action,body={},admin=false){
 
 export async function showLogin(){
   const el=id=>document.getElementById(id);
-  const select=el('atlasUser'),pass=el('loginPassword'),manual=el('loginName');
-  const message=el('gateText'),form=el('loginForm'),submit=el('loginSubmit');
-  const legacy={id:'existing',label:'Other existing account',mode:'password'};
+  const select=el('atlasUser'),pass=el('loginPassword');
+  const message=el('gateText'),form=el('loginForm'),submit=el('loginSubmit'),retry=el('retryUsers');
   let users=[];
   function fields(){
     const user=users.find(row=>row.id===select.value);
-    const manualEntry=user===legacy;
-    el('manualLabel').hidden=!manualEntry;manual.required=manualEntry;
     const showPassword=Boolean(user&&user.mode!=='name');
     el('passwordField').hidden=!showPassword;pass.disabled=!showPassword;
     pass.value='';pass.required=user?.mode==='password';
@@ -34,13 +31,24 @@ export async function showLogin(){
     submit.disabled=!user;
   }
   async function loadUsers(keep=''){
-    let unavailable=false;
-    try{users=[...await playerRequest('users'),legacy]}catch{users=[legacy];unavailable=true}
-    select.replaceChildren(new Option('Select a user',''),...users.map(u=>new Option(u.label,u.id)));
-    select.value=unavailable?legacy.id:users.some(u=>u.id===keep)?keep:'';
-    fields();
-    if(unavailable)message.textContent='The user list is unavailable. Enter your existing account and password.';
+    users=[];select.disabled=true;retry.hidden=true;
+    select.replaceChildren(new Option('Select a user',''));fields();
+    message.textContent='Loading users…';
+    try{
+      users=await playerRequest('users');
+      for(const user of users)select.add(new Option(user.label,user.id));
+      if(users.length){
+        select.value=users.some(u=>u.id===keep)?keep:'';
+        select.disabled=false;fields();return true;
+      }
+      message.textContent='No campaign users are available yet.';
+    }catch{
+      message.textContent='The atlas could not load the user list. Retry after the campaign API is available.';
+    }
+    retry.hidden=false;
+    return false;
   }
+  retry.onclick=()=>loadUsers();
   select.onchange=fields;
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -48,20 +56,18 @@ export async function showLogin(){
     if(!user||submit.disabled)return;
     submit.disabled=true;select.disabled=true;
     try{
-      if(user===legacy){
-        checked(await db.auth.signInWithPassword({email:signInAccount(manual.value),password:pass.value}));
-      }else if(user.id.startsWith('dm:')){
-        const tokens=await playerRequest('dm-enter',{id:user.id.slice(3),password:pass.value});
-        checked(await db.auth.setSession(tokens));
+      const [kind,id]=user.id.split(':');
+      if(kind==='player'&&user.mode==='password'){
+        checked(await db.auth.signInWithPassword({email:playerAccount(id),password:pass.value}));
       }else{
-        const name=user.id.slice('player:'.length);
-        if(user.mode==='password')checked(await db.auth.signInWithPassword({email:playerAccount(name),password:pass.value}));
-        else checked(await db.auth.setSession(await playerRequest('enter',{name,password:user.mode==='optional'?pass.value:''})));
+        const account=kind==='player'?{name:id}:{id};
+        const tokens=await playerRequest(kind==='dm'?'dm-enter':'enter',{...account,password:pass.disabled?'':pass.value});
+        checked(await db.auth.setSession(tokens));
       }
       location.reload();
     }catch(err){
-      await loadUsers(user.id);message.textContent=err.message;
-    }finally{select.disabled=false;submit.disabled=!select.value}
+      if(await loadUsers(user.id))message.textContent=err.message;
+    }
   };
   form.hidden=false;
   await loadUsers();

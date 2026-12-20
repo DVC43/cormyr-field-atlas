@@ -13,7 +13,9 @@ export function checked(result) {
 export async function rows(table) {
   const data=[];
   for(let offset=0;;offset+=500){
-    const part=checked(await db.from(table).select('*').order('id').range(offset,offset+499));
+    let part;
+    try{part=checked(await db.from(table).select('*').order('id').range(offset,offset+499))}
+    catch(err){throw new Error('Could not load '+table+' from the campaign API. '+err.message)}
     data.push(...part);
     if(part.length<500) return data;
   }
