@@ -26,7 +26,7 @@ function layerSection() {
   if (!catalog || !view) return '';
   const summary=(id,title,content)=>'<details data-section="'+id+'" '+(openSections.has(id)?'open':'')+'><summary>'+esc(title)+'</summary><div class="subLayers">'+content+'</div></details>';
   const controls=view.overlays.length?summary('art','Map Layers',view.overlays.map(a=>switchRow(a.id,a.name)).join('')):'';
-  return '<section class="section cartographyControls"><h3>Cartography</h3><div class="btnrow">'+iconBtn('mapKey','book','Map Key')+iconBtn('mapReference','map','Map Reference')+'</div>'+controls+'</section>'+
+  return '<section class="section cartographyControls"><h3>Cartography</h3><div class="btnrow">'+(isDM()?iconBtn('mapKey','book','Map Key'):iconBtn('mapReference','map','Map Reference'))+'</div>'+controls+'</section>'+
     (view.useGrid?'<section class="section terrainSection"><h3>Read the terrain</h3>'+switchRow('contour','Elevation contours')+'</section>':'');
 }
 let world,view,screen='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,hover=null,journal={markers:[],routes:[],notes:[]};
@@ -193,7 +193,7 @@ panel.addEventListener('submit',async e=>{e.preventDefault();syncDraft();if(!dra
 panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if(!btn||!world)return;const act=btn.dataset.act;
  if(mapControls.capture)mapControls.interrupted();
  if (btn.dataset.layer) {const k=btn.dataset.layer;view.layers[k]=!view.layers[k];refreshLayers();return}
- if (act==='mapKey'||act==='mapReference') {mapKey.list(act==='mapKey'?'key':'reference');return}
+ if (act==='mapKey'||act==='mapReference') {mapKey.list();return}
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
  switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);break;
  case 'undo':syncDraft();draft.points.pop();renderPanel();invalidate(false);break;case 'edit':start({routes:'route',markers:'marker',notes:'note'}[selected.type],it);break;case 'moveSaved':start('marker',it);action='move';updatePrompt();mobilePanel(false);break;case 'locate':centerItem();mobilePanel(false);break;case 'remove':$('confirmBox').hidden=false;break;case 'deleteNo':$('confirmBox').hidden=true;break;case 'deleteYes':if(await saveItem(selected.type,it,true)){setScreen('journal');notify('Deleted from field journal.')}break}
@@ -239,7 +239,7 @@ canvas.addEventListener('pointermove',e=>{if(!view)return;const p=pos(e),old=con
 });
 canvas.addEventListener('pointerup',e=>{const p=pos(e);if(view&&contacts.has(e.pointerId)&&!moved&&!gestureUsed&&e.button===0)activate(...p);contacts.delete(e.pointerId);if(!contacts.size){primary=null;canvas.classList.remove('moving')}});canvas.addEventListener('pointercancel',e=>{contacts.delete(e.pointerId);gestureUsed=true;if(!contacts.size)primary=null;canvas.classList.remove('moving')});
 canvas.addEventListener('pointerleave',()=>{hover=null;invalidate(false)});canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{if(!view)return;e.preventDefault();view.zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?14:1),-250,250)*.0035),...pos(e));invalidate()},{passive:false});
-canvas.addEventListener('keydown',e=>{if(!view)return;const pan={ArrowUp:[0,48],ArrowDown:[0,-48],ArrowLeft:[48,0],ArrowRight:[-48,0]};if(pan[e.key])view.pan(...pan[e.key]);else if(e.key==='+'||e.key==='=')view.zoom(1.3);else if(e.key==='-')view.zoom(1/1.3);else if(e.key==='Enter')activate(view.w/2,view.h/2);else if(e.key==='Escape'){if(mapControls.capture){mapControls.cancel();return}if(action){const placing=action==='keyPlace';action=null;updatePrompt();if(placing)mapKey.list('key');else mobilePanel(true)}}else return;e.preventDefault();invalidate()});
+canvas.addEventListener('keydown',e=>{if(!view)return;const pan={ArrowUp:[0,48],ArrowDown:[0,-48],ArrowLeft:[48,0],ArrowRight:[-48,0]};if(pan[e.key])view.pan(...pan[e.key]);else if(e.key==='+'||e.key==='=')view.zoom(1.3);else if(e.key==='-')view.zoom(1/1.3);else if(e.key==='Enter')activate(view.w/2,view.h/2);else if(e.key==='Escape'){if(mapControls.capture){mapControls.cancel();return}if(action){const placing=action==='keyPlace';action=null;updatePrompt();if(placing)mapKey.list();else mobilePanel(true)}}else return;e.preventDefault();invalidate()});
 $('closeNotes').onclick=()=>$('notesDialog').close();
 $('aboutBtn').onclick=()=>{
  $('notesBody').innerHTML='<p>Map B depicts Cormyr circa 1353 DR. The illustrated base credits Adam Whitehead (2022). Elevations are inferred.</p><h3>Travel</h3><p>Trace a route at each turn. The DM manages the campaign scale and terrain in Campaign → Map setup. Saved routes use the current map settings.</p><h3>Field journal</h3><p>Markers, routes, notes, and reference links are saved to your campaign account. The DM can review and edit player entries.</p>';
