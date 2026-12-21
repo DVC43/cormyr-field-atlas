@@ -1,8 +1,9 @@
+import {sampledPath,transformShape} from './path-shape.js';
 import {CartographyLayers} from './cartography.js';
 import {riverPaths,pointAt,projectPoint,followRiver,drawRivers} from './rivers.js';
 import {setupAbout,colorField,bindColorField} from './atlas-dialogs.js';
 import {MapControls} from './map-controls.js';
-import {estimateOnMap} from './map-geometry.js';
+import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {referenceURL, linkedNotes} from './links.js';
 import {MapKey} from './map-key.js?v=e856216f0fe4';
@@ -152,7 +153,7 @@ function renderPanel(){
    panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','','Atlas',routeInfo('traceHelp','How to trace a route',traceHelp))+
      '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+
      routeFields(draft)+'<div class="btnrow routeActions">'+iconBtn('traceMap','route','Add points')+
-     '<button type="button" class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button></div>'+
+     '<button type="button" class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>'+(draft.points.length>=2?iconBtn('editPath','route','Edit path'):'')+'</div>'+
      boatControls(draft)+'<div id="routeStats"></div><div class="btnrow"><button id="saveRoute" class="btn primary" type="submit" '+(draft.points.length<2?'disabled':'')+'>'+
      ic('save')+'Save route</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
    bindRouteTips();updateStats();
@@ -191,10 +192,15 @@ function followClick(p){
  if(hit.distance>Math.max(river.radius,14/view.scale)){notify('Choose a point on '+river.name+'.');return}
  if(followStart===null){followStart=hit.station;updatePrompt();invalidate(false);return}
  if(Math.abs(hit.station-followStart)<1e-8){notify('Choose a different landing point.');return}
- const leg=followRiver(river,followStart,hit.station);
- if(draft.points.length&&Math.hypot(...leg[0].map((v,i)=>v-draft.points.at(-1)[i]))<1e-8)leg.shift();
- if(draft.points.length+leg.length>4000){notify('This route exceeds 4,000 points. Save it in separate legs.');return}
- syncDraft();draft.points.push(...leg);followStart=null;action=null;
+ const leg=followRiver(river,followStart,hit.station,world);
+ const joins=draft.points.length&&Math.hypot(...leg.points[0].map((v,i)=>v-draft.points.at(-1)[i]))<1e-8;
+ const offset=draft.points.length-(joins?1:0);
+ if(offset+leg.points.length>4000){notify('This route exceeds 4,000 points. Save it in separate legs.');return}
+ syncDraft();
+ for(const [i,bend] of Object.entries(leg.bends||{})){
+   draft.bends??={};draft.bends[offset+Number(i)]=bend;
+ }
+ draft.points.push(...leg.points.slice(joins?1:0));followStart=null;action=null;
  renderPanel();invalidate(false);mobilePanel(true);
 }
 function snapCrossing(p){
@@ -249,11 +255,22 @@ function applyMap(){
  view.setLimits(map?.min_zoom??.52,map?.max_zoom??14);
 }
 function estimate(route){
- return estimateOnMap(world,route.points,route.mode,route.journey?.profile,campaign.mapSettings);
+ return estimateOnMap(world,route.points,route.mode,route.journey?.profile,campaign.mapSettings,route.bends);
+}
+function editRoutePath(){
+ syncDraft();action=null;hover=null;updatePrompt();
+ const shape=transformShape(draft,p=>toCanvasFraction(p,world));
+ mapControls.begin(campaign.mapSettings,'route',{shape,done(result){
+   if(result){
+     const edited=transformShape(result,p=>fromCanvasFraction(p,world));
+     draft.points=edited.points;draft.bends=edited.bends;
+   }
+   renderPanel();invalidate(false);mobilePanel(true);
+ }});
 }
 function routeDistanceLabel(route){
  const scale=campaign.mapSettings?.miles_per_unit;
- return scale?(lengthOf(route.points)*scale).toFixed(1)+' mi':'Scale unset';
+ return scale?(lengthOf(sampledPath(route,false,world))*scale).toFixed(1)+' mi':'Scale unset';
 }
 function routeResults(stats,route){
  if(!stats)return '<p class="warn">The DM must set the campaign distance scale in Campaign → Map setup before this route can be measured.</p>';
@@ -300,7 +317,9 @@ function syncDraft(){
 }
 function detail(type,id,locate=false){screen='detail';selected={type,id};action=null;draft=null;if(locate&&!hiddenJournalIds.has(id))centerItem();renderPanel();invalidate(false)}
 function centerItem(){const item=getSelected();if(!item||selected.type==='notes')return;if(selected.type==='markers'){view.cam.x=item.point[0];view.cam.y=item.point[1];view.cam.zoom=view.limitZoom(Math.max(2,view.cam.zoom))}
- else{const xs=item.points.map(p=>p[0]),ys=item.points.map(p=>p[1]),xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);view.cam.x=(xmax+xmin)/2;view.cam.y=(ymax+ymin)/2;view.cam.zoom=view.limitZoom(clamp(.73*Math.min(view.w/Math.max(20,xmax-xmin),view.h/Math.max(20,ymax-ymin))/view.scaleBase,.55,9))}invalidate()}
+ else{let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
+ for(const [x,y] of sampledPath(item,false,world)){xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y)}
+ view.cam.x=(xmax+xmin)/2;view.cam.y=(ymax+ymin)/2;view.cam.zoom=view.limitZoom(clamp(.73*Math.min(view.w/Math.max(20,xmax-xmin),view.h/Math.max(20,ymax-ymin))/view.scaleBase,.55,9))}invalidate()}
 // Start editors without rendering until their draft exists.
 function start(type,item=null){
  if(type==='route'&&!item&&!campaign.modes.length){notify('The DM can add a travel mode in Campaign → Travel settings.');return}
@@ -346,7 +365,12 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if
  if (act==='mapKey'||act==='mapReference') {mapKey.list();return}
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
  switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);break;
- case 'undo':syncDraft();draft.points.pop();renderPanel();invalidate(false);break;case 'edit':start({routes:'route',markers:'marker',notes:'note'}[selected.type],it);break;case 'moveSaved':start('marker',it);action='move';updatePrompt();mobilePanel(false);break;case 'locate':centerItem();mobilePanel(false);break;case 'remove':$('confirmBox').hidden=false;break;case 'deleteNo':$('confirmBox').hidden=true;break;case 'deleteYes':if(await saveItem(selected.type,it,true)){setScreen('journal');notify('Deleted from field journal.')}break}
+ case 'editPath':editRoutePath();break;
+ case 'undo':
+   syncDraft();draft.points.pop();
+   if(draft.bends)delete draft.bends[draft.points.length-1];
+   renderPanel();invalidate(false);break;
+ case 'edit':start({routes:'route',markers:'marker',notes:'note'}[selected.type],it);break;case 'moveSaved':start('marker',it);action='move';updatePrompt();mobilePanel(false);break;case 'locate':centerItem();mobilePanel(false);break;case 'remove':$('confirmBox').hidden=false;break;case 'deleteNo':$('confirmBox').hidden=true;break;case 'deleteYes':if(await saveItem(selected.type,it,true)){setScreen('journal');notify('Deleted from field journal.')}break}
 });
 function workspaceTab(next){if(!world)return;mapControls.interrupted();if(next==='atlas'&&['marker','route'].includes(screen)&&isMobile()){mobilePanel(true);return}if(screen!==next)setScreen(next);mobilePanel(true)}
 $('atlasTab').onclick=()=>workspaceTab('atlas');$('journalTab').onclick=()=>workspaceTab('journal');$('toolsBtn').onclick=()=>mobilePanel(true);
@@ -359,15 +383,15 @@ function drawPath(points,color,width,dash=[]){if(points.length<2)return;const c=
 function pin(point,active,color){const [x,y]=view.project(...point),c=overlay;c.save();c.translate(x,y);c.fillStyle=markerColor(color);c.strokeStyle=active?'#ffda78':'#fff6d7';c.lineWidth=active?3:1.7;c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-2,-5,-8,-9,-8,-14);c.arc(0,-14,8,Math.PI,2*Math.PI);c.bezierCurveTo(8,-9,2,-5,0,0);c.fill();c.stroke();c.beginPath();c.arc(0,-14,2.3,0,Math.PI*2);c.fillStyle='#f7e5b9';c.fill();c.restore()}
 const decorations=new CartographyLayers();
 decorations.redraw=()=>invalidate(false);
-function drawOverlay(){decorations.draw(view,campaign.mapSettings);const c=overlay;c.setTransform(view.dpr,0,0,view.dpr,0,0);c.clearRect(0,0,view.w,view.h);
- if(screen==='route'){
+function drawOverlay(){decorations.draw(view,campaign.mapSettings,mapControls.capture?.type==='border'?mapControls.capture.fields.item.id:null);const c=overlay;c.setTransform(view.dpr,0,0,view.dpr,0,0);c.clearRect(0,0,view.w,view.h);
+ if(screen==='route'&&mapControls.capture?.type!=='route'){
    const rivers=riverPaths(campaign.mapSettings,world);
    drawRivers(c,view,rivers,action==='follow'?riverId:null);
    const chosen=action==='follow'&&rivers.find(r=>r.id===riverId);
    if(chosen&&followStart!==null){const p=view.project(...pointAt(chosen,followStart));c.beginPath();c.arc(...p,6,0,2*Math.PI);c.fillStyle='#f0a935';c.fill();c.stroke()}
  }
- for(const r of journal.routes){if(hiddenJournalIds.has(r.id)||(screen==='route'&&r.id===draft.id))continue;const sel=selected?.id===r.id;c.globalAlpha=sel?1:.8;drawPath(r.points,'#faf3d5',sel?5:3.8);drawPath(r.points,sel?'#aa4e2b':'#81523b',sel?2.6:1.9,[6,3])}c.globalAlpha=1;
- if(screen==='route'){drawPath(draft.points,'#fff2c5',5);drawPath(draft.points,'#a84c28',2.8);if(hover&&draft.points.length&&action==='route')drawPath([draft.points.at(-1),hover],'#824a35',1.5,[4,4]);for(const p of draft.points){const [x,y]=view.project(...p);c.beginPath();c.arc(x,y,4,0,2*Math.PI);c.fillStyle='#ac5734';c.fill();c.strokeStyle='#fff9df';c.lineWidth=1.6;c.stroke()}}
+ for(const r of journal.routes){if(hiddenJournalIds.has(r.id)||(screen==='route'&&r.id===draft.id))continue;const sel=selected?.id===r.id;c.globalAlpha=sel?1:.8;const points=sampledPath(r,false,world);drawPath(points,'#faf3d5',sel?5:3.8);drawPath(points,sel?'#aa4e2b':'#81523b',sel?2.6:1.9,[6,3])}c.globalAlpha=1;
+ if(screen==='route'&&mapControls.capture?.type!=='route'){const points=sampledPath(draft,false,world);drawPath(points,'#fff2c5',5);drawPath(points,'#a84c28',2.8);if(hover&&draft.points.length&&action==='route')drawPath([draft.points.at(-1),hover],'#824a35',1.5,[4,4]);for(const p of draft.points){const [x,y]=view.project(...p);c.beginPath();c.arc(x,y,4,0,2*Math.PI);c.fillStyle='#ac5734';c.fill();c.strokeStyle='#fff9df';c.lineWidth=1.6;c.stroke()}}
  for(const m of journal.markers){
    if(hiddenJournalIds.has(m.id)||(screen==='marker'&&draft.id===m.id))continue;
    pin(m.point,selected?.id===m.id,m.color);
@@ -405,7 +429,7 @@ function updateMarkerTip(){
   markerTip.style.top=clamp(y>height+12?y-height-10:y+14,4,view.h-height-4)+'px';
 }
 function clearMarkerTip(){pointerPosition=null;markerTip.hidden=true}
-function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(!waterRoute(draft))p=snapCrossing(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05)draft.points.push(p);renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
+function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapCrossing(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05)draft.points.push(p);renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
  if(action==='place'||action==='move'){syncDraft();draft.point=p;action=null;renderPanel();mobilePanel(true);if(!draft.name)$('itemName').focus();invalidate(false);return}
  if(mapKey.openAt(sx,sy,view))return;
  const marker=journalMarkerAt(sx,sy);if(marker){detail('markers',marker.id);mobilePanel(true)}
@@ -414,18 +438,43 @@ $('mapPrompt').onclick=()=>{if(isMobile()&&screen==='route')mobilePanel(true)};
 $('plus').onclick=()=>{view?.zoom(1.35);invalidate()};$('minus').onclick=()=>{view?.zoom(1/1.35);invalidate()};$('fit').onclick=()=>{if(view){view.home();invalidate()}};
 const contacts=new Map();let primary=null,gestureUsed=false;
 function pos(e){const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
-canvas.addEventListener('pointerdown',e=>{if(!view)return;clearMarkerTip();canvas.setPointerCapture(e.pointerId);const p=pos(e);contacts.set(e.pointerId,p);if(contacts.size===1){primary={x:p[0],y:p[1],id:e.pointerId};moved=false;gestureUsed=false}else{gestureUsed=true;moved=true}canvas.focus({preventScroll:true})});
+canvas.addEventListener('pointerdown',e=>{
+ if(!view)return;
+ clearMarkerTip();canvas.setPointerCapture(e.pointerId);
+ const p=pos(e);contacts.set(e.pointerId,p);
+ if(contacts.size===1){
+   primary={x:p[0],y:p[1],id:e.pointerId};moved=false;gestureUsed=false;
+   if(e.button===0)mapControls.startHandle(p,view,e.pointerType==='touch');
+ }else{
+   mapControls.endHandle(true);gestureUsed=true;moved=true;
+ }
+ canvas.focus({preventScroll:true});
+});
 canvas.addEventListener('pointermove',e=>{if(!view)return;const p=pos(e),old=contacts.get(e.pointerId);
  if(old){contacts.set(e.pointerId,p);if(contacts.size===2){const other=[...contacts.entries()].find(([id])=>id!==e.pointerId)[1];const d0=Math.hypot(old[0]-other[0],old[1]-other[1]),d1=Math.hypot(p[0]-other[0],p[1]-other[1]);if(d0>4&&d1>4){view.zoom(d1/d0,(p[0]+other[0])/2,(p[1]+other[1])/2);view.pan((p[0]-old[0])/2,(p[1]-old[1])/2)}invalidate();return}
   if(primary&&Math.hypot(p[0]-primary.x,p[1]-primary.y)>3)moved=true;
+  if(mapControls.drag){if(moved)mapControls.moveHandle(p,view);return}
   if(moved){canvas.classList.add('moving');view.pan(p[0]-old[0],p[1]-old[1]);hover=null;invalidate()}return}
  pointerPosition=e.pointerType==='touch'||e.buttons?null:p;updateMarkerTip();
  if(action!=='route')return;const w=view.worldAt(...p);hover=view.inside(w)?w:null;invalidate(false)
 });
-canvas.addEventListener('pointerup',e=>{const p=pos(e);if(view&&contacts.has(e.pointerId)&&!moved&&!gestureUsed&&e.button===0)activate(...p);contacts.delete(e.pointerId);if(!contacts.size){primary=null;canvas.classList.remove('moving')}});canvas.addEventListener('pointercancel',e=>{contacts.delete(e.pointerId);gestureUsed=true;if(!contacts.size)primary=null;canvas.classList.remove('moving')});
+canvas.addEventListener('pointerup',e=>{
+ const handled=mapControls.endHandle();
+ if(!handled&&view&&contacts.has(e.pointerId)&&!moved&&!gestureUsed&&e.button===0)activate(...pos(e));
+ contacts.delete(e.pointerId);
+ if(!contacts.size){primary=null;canvas.classList.remove('moving')}
+});
+canvas.addEventListener('pointercancel',e=>{
+ mapControls.endHandle(true);contacts.delete(e.pointerId);gestureUsed=true;
+ if(!contacts.size)primary=null;
+ canvas.classList.remove('moving');
+});
 canvas.addEventListener('pointerleave',()=>{clearMarkerTip();hover=null;invalidate(false)});canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{if(!view)return;e.preventDefault();view.zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?14:1),-250,250)*.0035),...pos(e));invalidate()},{passive:false});
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape')clearMarkerTip();
+ if(e.key==='Escape'){
+   clearMarkerTip();
+   if(mapControls.capture&&!document.querySelector('dialog[open]')){e.preventDefault();e.stopPropagation();mapControls.cancel();return}
+ }
  if(e.key!=='Escape'||screen!=='route'||document.querySelector('dialog[open]'))return;
  if(closeRouteTip()){e.preventDefault();e.stopPropagation();return}
  if(action!=='route'&&action!=='follow')return;
@@ -479,7 +528,7 @@ async function updateArtwork(epoch=readEpoch){
  for(const a of loaded)if(view.layers[a.id]===undefined)view.layers[a.id]=true;
  applyMap();
  const pending=mapControls.capture;
- if(pending&&(pending.map.version!==currentMap().map?.version)){
+ if(pending&&pending.type!=='route'&&pending.map?.version!==currentMap().map?.version){
    mapControls.interrupted();notify('Campaign settings changed. Reopen the editor to continue drawing.');
  }
 }
@@ -514,8 +563,8 @@ async function refreshCampaign(){
  invalidate();
 }
 const api={refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,notify,redraw:()=>invalidate(false),
- startCapture(){setScreen('atlas');mobilePanel(false);canvas.classList.add('drawing');canvas.focus()},
- endCapture(){canvas.classList.remove('drawing');invalidate(false)}
+ startCapture(type){if(type==='route')panel.inert=true;else setScreen('atlas');mobilePanel(false);canvas.classList.add('drawing');canvas.focus()},
+ endCapture(){panel.inert=false;canvas.classList.remove('drawing');invalidate(false)}
 };
 const mapControls=new MapControls(api);
 $('atlasSignOut').onclick=()=>{

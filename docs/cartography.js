@@ -1,3 +1,4 @@
+import {sampledPath} from './path-shape.js';
 import {colorField,bindColorField} from './atlas-dialogs.js';
 import {escape as esc,show,run,settingsList} from './campaign-panel.js';
 
@@ -37,7 +38,7 @@ export class CartographyLayers {
     this.stamp=null;
     document.fonts.load('italic 600 20px "Atlas Lettering"').then(()=>{this.stamp=null;this.redraw?.()});
   }
-  draw(view,map){
+  draw(view,map,editingBorder){
     const borders=$('borderLayer'),labels=$('labelLayer');
     const w=1000,h=w*view.world.h/view.world.w;
     if(!view.w||!view.h)return;
@@ -46,11 +47,11 @@ export class CartographyLayers {
     for(const svg of [borders,labels])if(svg.getAttribute('viewBox')!==bounds)svg.setAttribute('viewBox',bounds);
     borders.style.display=view.layers.borders?'':'none';
     labels.style.display=view.layers.labels?'':'none';
-    const stamp=[map?.version,h].join('/');
+    const stamp=[map?.version,h,editingBorder].join('/');
     if(stamp===this.stamp)return;
     this.stamp=stamp;
-    borders.innerHTML=(map?.borders||[]).map(b=>{
-      const coords=b.points.map(([x,y])=>[x*w,y*h]),[x,y]=coords[0];
+    borders.innerHTML=(map?.borders||[]).filter(b=>b.id!==editingBorder).map(b=>{
+      const coords=sampledPath(b,true).map(([x,y])=>[x*w,y*h]),[x,y]=coords[0];
       return '<g><title>'+esc(b.name)+'</title><polygon points="'+coords.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="'+esc(b.color)+
         '" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" '+(b.kind==='city-state'?'stroke-dasharray="5 3"':'')+'/>'+
         '<text class="borderName" x="'+x+'" y="'+y+'" dy="-.4em" fill="'+esc(b.color)+'">'+esc(b.name)+'</text></g>';
@@ -85,7 +86,7 @@ export function borderForm(editor,map,b){
   const existing=map.borders.some(i=>i.id===b.id);
   show(existing?'Edit border':'Draw border','<form id="borderForm">'+field('Territory name','territory',b.name,'required maxlength="100"')+
     '<label>Territory type<select id="borderType"><option value="kingdom">Kingdom</option><option value="city-state">Independent city-state</option></select></label>'+
-    colorField('borderColor','Border color',b.color)+'<p>'+b.points.length+' boundary points</p><div class="btnrow">'+button('drawBorder',b.points.length?'Redraw outline':'Draw outline')+
+    colorField('borderColor','Border color',b.color)+'<p>'+b.points.length+' boundary points</p><div class="btnrow">'+button('drawBorder',b.points.length?'Edit outline':'Draw outline')+
     submit('Save border',b.points.length>=3)+(existing?button('removeFeature','Delete border'):'')+'</div></form>',()=>editor.open('cartography'));
   bindColorField('borderColor');
   $('borderType').value=b.kind;

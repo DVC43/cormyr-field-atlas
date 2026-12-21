@@ -1,5 +1,7 @@
+import {PathEditor} from './path-editor.js';
+import {bendAt,sampledPath,shapeFields} from './path-shape.js';
 import {cartographySetup,borderForm,labelForm} from './cartography.js';
-import {riverPaths,projectPoint,pointAt,drawRivers} from './rivers.js';
+import {riverPaths,projectPoint,pointAt,attachCrossings,placeCrossings,drawRivers} from './rivers.js';
 import {change,isDM} from './campaign.js';
 import {escape as esc,show,run,closeSettings,status,settingsList} from './campaign-panel.js';
 import {originalTerrain,activeTerrainTypes,terrainLabel,waterKind} from './travel.js';
@@ -12,7 +14,7 @@ export class MapControls {
   constructor(api){this.api=api;this.capture=null}
   interrupted(){
     if(!this.capture)return;
-    this.capture=null;this.toolbar();this.api.endCapture();
+    this.drag=null;this.capture=null;this.toolbar();this.api.endCapture();
   }
   open(section='map'){
     this.interrupted();
@@ -112,15 +114,15 @@ export class MapControls {
     await change('atlas_map_profiles',fields,prior);
     await this.api.refresh();reopen();status('Settings saved.');
   }
-  areaForm(map,index,points=map.areas[index]?.points||[],name=map.areas[index]?.name||'',kind=map.areas[index]?.kind??1){
+  areaForm(map,index,points=map.areas[index]?.points||[],name=map.areas[index]?.name||'',kind=map.areas[index]?.kind??1,bends=map.areas[index]?.bends){
     const options=activeTerrainTypes(map.terrain_types??originalTerrain).map(t=>'<option value="'+t.kind+'" '+(t.kind===kind?'selected':'')+'>'+esc(terrainLabel(t,t.kind))+'</option>').join('');
     show(index<0?'New terrain area':'Edit terrain area','<form id="areaForm"><label>Area name<input id="areaName" maxlength="100" required value="'+esc(name)+'"></label>'+
-      '<label>Terrain<select id="areaKind">'+options+'</select></label><p>'+points.length+' boundary points</p><div class="btnrow">'+button('outline',points.length?'Redraw boundary':'Draw boundary')+
+      '<label>Terrain<select id="areaKind">'+options+'</select></label><p>'+points.length+' boundary points</p><div class="btnrow">'+button('outline',points.length?'Edit boundary':'Draw boundary')+
       '<button class="btn primary" type="submit" '+(points.length<3?'disabled':'')+'>Save area</button>'+(index>=0?button('removeArea','Delete area'):'')+'</div></form>',()=>this.open('terrain'));
-    run('outline',()=>this.begin(map,'area',{index,name:$('areaName').value,kind:Number($('areaKind').value)}));
+    run('outline',()=>this.begin(map,'area',{index,name:$('areaName').value,kind:Number($('areaKind').value),shape:shapeFields(points,bends)}));
     run('areaForm',async()=>{
-      if(!validPolygon(points))throw new Error('Draw a simple boundary with at least three corners.');
-      const areas=map.areas.slice(),item={name:$('areaName').value.trim(),kind:Number($('areaKind').value),points};
+      if(!validPolygon(points,bends))throw new Error('Draw a simple boundary with at least three corners.');
+      const areas=map.areas.slice(),item={name:$('areaName').value.trim(),kind:Number($('areaKind').value),...shapeFields(points,bends)};
       if(index<0)areas.push(item);else areas[index]=item;
       await this.save(map,{areas});
     },'submit');
@@ -135,7 +137,7 @@ export class MapControls {
       numberField('riverWidth','Bank-to-bank width (feet)',river.width_ft,.01,1000000)+
       '<p>'+river.points.length+' centerline points</p>'+
       '<fieldset><legend>Crossings</legend>'+sites+(river.points.length?button('addSite','Add crossing'):'<p>Draw the river to place a crossing.</p>')+'</fieldset>'+
-      '<div class="btnrow">'+button('drawLine',river.points.length?'Redraw river':'Draw centerline')+'<button class="btn primary" type="submit" '+(river.points.length<2?'disabled':'')+'>Save river</button>'+
+      '<div class="btnrow">'+button('drawLine',river.points.length?'Edit centerline':'Draw centerline')+'<button class="btn primary" type="submit" '+(river.points.length<2?'disabled':'')+'>Save river</button>'+
       (existing?button('deleteRiver','Delete river'):'')+'</div></form>',()=>this.open('terrain'));
     const read=()=>({...river,name:$('riverName').value.trim(),width_ft:Number($('riverWidth').value)});
     run('drawLine',()=>this.begin(map,'river',{river:read()}));
@@ -167,25 +169,74 @@ export class MapControls {
     if(index>=0)run('deleteSite',()=>this.riverForm(map,{...river,crossings:river.crossings.filter((_,i)=>i!==index)}));
   }
   begin(map,type,fields={}){
-    this.capture={map,type,fields,points:[]};
-    $('campaignDialog').close();this.api.startCapture();this.toolbar();
+    const shape={border:fields.item,area:fields.shape,river:fields.river,route:fields.shape}[type];
+    const editor=shape?new PathEditor(shape,{
+      closed:type==='area'||type==='border',limit:type==='route'?4000:128,
+      sites:type==='river'?attachCrossings(fields.river,this.api.world()):[]
+    }):null;
+    this.capture={map,type,fields,editor,points:[]};
+    $('campaignDialog').close();this.api.startCapture(type);this.toolbar();this.api.redraw();
   }
   toolbar(){
     const el=$('mapEditToolbar'),c=this.capture;el.hidden=!c;
     if(!c){el.replaceChildren();return}
-    const labels={border:['Border · select corners','Use outline',3],label:['Label · select an anchor','Use position',1],scale:['Scale · select two landmarks','Enter distance',2],area:['Boundary · select corners','Use boundary',3],river:['River · select bends','Use centerline',2],crossing:['Crossing · select a point on the river','Use location',1]};
-    const [prompt,finish,minimum]=labels[c.type];
-    el.innerHTML='<span>'+prompt+' ('+c.points.length+')</span>'+
+    const labels={border:['Border','Use outline',3],area:['Terrain area','Use boundary',3],river:['River','Use centerline',2],route:['Route','Use path',2],
+      label:['Label · select an anchor','Use position',1],scale:['Scale · select two landmarks','Enter distance',2],crossing:['Crossing · select a point on the river','Use location',1]};
+    const [prompt,finish,minimum]=labels[c.type],editor=c.editor,points=editor?.points||c.points;
+    el.innerHTML='<strong>'+prompt+' ('+points.length+')</strong>'+
+      (editor?'<small>Click to add a point. Drag a circle to move it or a diamond to bend. Select a diamond to insert or straighten.</small>'+
+        button('insertPoint','Insert point')+button('straighten','Straighten')+
+        (c.type!=='route'?button('redrawPath','Start over'):''):'')+
       button('undoCorner','Undo')+button('finishShape',finish)+button('cancelShape','Cancel');
-    $('undoCorner').disabled=!c.points.length;
-    $('finishShape').disabled=c.points.length<minimum;
-    $('undoCorner').onclick=()=>{c.points.pop();this.toolbar();this.api.redraw()};
+    if(editor){
+      if($('redrawPath')){
+        $('redrawPath').disabled=!points.length;
+        $('redrawPath').onclick=()=>{editor.remember();editor.points=[];editor.bends={};editor.sites=[];editor.selected=null;this.changed()};
+      }
+      $('insertPoint').disabled=editor.selected===null||points.length>=editor.limit;
+      $('straighten').disabled=editor.selected===null||!bendAt(editor,editor.selected);
+      $('insertPoint').onclick=()=>{editor.split();this.changed()};
+      $('straighten').onclick=()=>{editor.straighten();this.changed()};
+    }
+    $('undoCorner').disabled=editor?!editor.history.length:!points.length;
+    $('finishShape').disabled=points.length<minimum;
+    $('undoCorner').onclick=()=>{if(editor)editor.undo();else points.pop();this.changed()};
     $('cancelShape').onclick=()=>this.cancel();
     $('finishShape').onclick=()=>this.finish();
   }
+  changed(){this.toolbar();this.api.redraw()}
+  startHandle(pixel,view,touch){
+    const editor=this.capture?.editor;
+    if(!editor)return false;
+    const hit=editor.hit(pixel,p=>view.project(...fromCanvasFraction(p,view.world)),touch?16:10);
+    if(!hit)return false;
+    this.drag={...hit,editor,moving:false};
+    editor.selected=hit.kind==='segment'?hit.index:null;
+    this.changed();return true;
+  }
+  moveHandle(pixel,view){
+    const drag=this.drag;
+    if(!drag||drag.editor!==this.capture?.editor)return;
+    if(!drag.moving){drag.editor.remember();drag.moving=true}
+    const point=toCanvasFraction(view.worldAt(...pixel),view.world).map(n=>Math.max(0,Math.min(1,n)));
+    drag.editor.move(drag,point);
+    this.api.redraw();
+  }
+  endHandle(cancel=false){
+    const drag=this.drag;
+    if(!drag)return false;
+    this.drag=null;
+    if(drag.editor===this.capture?.editor){
+      if(cancel&&drag.moving)drag.editor.undo();
+      this.changed();
+    }
+    return true;
+  }
   cancel(){
     const {map,type,fields}=this.capture;this.interrupted();
-    if(type==='border')borderForm(this,map,fields.item);
+    if(type==='route')fields.done();
+    else if(type==='area')this.areaForm(map,fields.index,fields.shape.points,fields.name,fields.kind,fields.shape.bends||{});
+    else if(type==='border')borderForm(this,map,fields.item);
     else if(type==='label')labelForm(this,map,fields.item);
     else if(type==='river')this.riverForm(map,fields.river);
     else if(type==='crossing')this.crossingForm(map,fields.river,fields.index,fields.site);
@@ -194,36 +245,56 @@ export class MapControls {
   add(point){
     const c=this.capture,p=toCanvasFraction(point,this.api.world());
     if(p.some(v=>v<0||v>1)){this.api.notify('Select a point on the map.');return}
-    if(c.type==='label'){c.points=[p];this.toolbar();this.api.redraw();return}
+    if(c.editor){
+      if(c.editor.points.some(q=>q[0]===p[0]&&q[1]===p[1])&&c.type!=='route'){this.api.notify('Choose a different point.');return}
+      if(!c.editor.append(p)){this.api.notify('The limit is '+c.editor.limit+' points.');return}
+      this.changed();return;
+    }
+    if(c.type==='label'){c.points=[p];this.changed();return}
     if(c.type==='crossing'){
       const path=riverPaths({...c.map,rivers:[c.fields.river]},this.api.world())[0],hit=projectPoint(path,point);
       if(hit.distance>Math.max(path.radius,12/this.api.scale())){this.api.notify('Select the highlighted river.');return}
       c.fields.position=hit.station/path.length;c.points=[toCanvasFraction(hit.point,this.api.world())];
-      this.toolbar();this.api.redraw();return;
+      this.changed();return;
     }
-    if(c.type==='river'&&c.points.some(q=>q[0]===p[0]&&q[1]===p[1])){this.api.notify('Choose a different bend.');return}
-    if(c.points.length===(c.type==='scale'?2:128)){this.api.notify('Finish the selection or undo a point.');return}
-    c.points.push(p);this.toolbar();this.api.redraw();
+    if(c.points.length===2){this.api.notify('Finish the selection or undo a point.');return}
+    c.points.push(p);this.changed();
+  }
+  editedRiver(c,world){
+    const {river}=c.fields,{points,bends,sites}=c.editor;
+    const updated={...river,points,bends};
+    if(sites.length||!river.crossings.length){
+      updated.crossings=placeCrossings(c.editor,sites,world);
+    }else{
+      // Start over discards all old reaches. Project the original marked map
+      // positions onto the replacement path, as in the original redraw tool.
+      const [before,after]=riverPaths({...c.map,rivers:[river,updated]},world);
+      updated.crossings=after.length?river.crossings.map(site=>{
+        const mark=pointAt(before,site.position*before.length);
+        return {...site,position:projectPoint(after,mark).station/after.length};
+      }):[];
+    }
+    return updated;
   }
   finish(){
-    const {type,points,map,fields}=this.capture;
-    if((type==='area'||type==='border')&&!validPolygon(points)){this.api.notify('Use at least three distinct corners and avoid crossing edges.');return}
+    const c=this.capture,{type,map,fields,editor}=c,points=editor?.points||c.points,bends=editor?.bends;
+    if(editor?.closed&&!validPolygon(points,bends)){this.api.notify('Keep the boundary on the map and avoid crossing edges.');return}
+    if(type==='river'&&(points.some((p,i)=>i>0&&p[0]===points[i-1][0]&&p[1]===points[i-1][1])||
+       sampledPath(editor).some(p=>p.some(v=>v<0||v>1)))){
+      this.api.notify('Keep the river on the map and give each anchor a distinct position.');return;
+    }
     const distance=type==='scale'?canvasDistance(points[0],points[1],this.api.world()):0;
     if(type==='scale'&&distance<1e-7){this.api.notify('Choose two different points.');return}
-    this.capture=null;this.toolbar();this.api.endCapture();
-    if(type==='border'){borderForm(this,map,{...fields.item,points});return}
+    this.drag=null;this.capture=null;this.toolbar();this.api.endCapture();
+    if(type==='route'){fields.done(shapeFields(points,bends));return}
+    if(type==='border'){borderForm(this,map,{...fields.item,points,bends});return}
     if(type==='label'){labelForm(this,map,{...fields.item,point:points[0]});return}
     if(type==='river'){
-      const river=fields.river,updated={...river,points};
-      if(river.crossings.length){
-        const [oldPath,newPath]=riverPaths({...map,rivers:[river,updated]},this.api.world());
-        updated.crossings=river.crossings.map(s=>({...s,position:projectPoint(newPath,pointAt(oldPath,s.position*oldPath.length)).station/newPath.length}));
-        this.api.notify('Check crossing positions on the redrawn river before saving.');
-      }
+      const updated=this.editedRiver(c,this.api.world());
       this.riverForm(map,updated);return;
     }
     if(type==='crossing'){this.crossingForm(map,fields.river,fields.index,{...fields.site,position:fields.position});return}
-    if(type==='area'){this.areaForm(map,fields.index,points,fields.name,fields.kind);return}
+    if(type==='area'){this.areaForm(map,fields.index,points,fields.name,fields.kind,bends);return}
     show('Calibrate distance','<form id="scaleForm">'+numberField('knownMiles','Distance between the two landmarks (miles)','',.000001,100000000)+
       '<button class="btn primary" type="submit">Save scale</button></form>',()=>this.open());
     run('scaleForm',async()=>{
@@ -240,12 +311,20 @@ export class MapControls {
       ctx.beginPath();ctx.moveTo(...pixels[0]);for(const p of pixels.slice(1))ctx.lineTo(...p);
       if(closed){ctx.closePath();ctx.fillStyle=active?'#ffba4538':'#37795133';ctx.fill()}
       ctx.strokeStyle=active?'#a44011':'#276441';ctx.lineWidth=active?3:2;ctx.stroke();
-      if(active)for(const p of pixels){ctx.beginPath();ctx.arc(...p,4,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.stroke()}
+      if(active&&!c.editor)for(const p of pixels){ctx.beginPath();ctx.arc(...p,4,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.stroke()}
     };
-    const rivers=(c.map.rivers||[]).filter(r=>r.id!==c.fields.river?.id);
+    const rivers=(c.map?.rivers||[]).filter(r=>r.id!==c.fields.river?.id);
     if(c.type==='crossing')rivers.push(c.fields.river);
+    if(c.type==='river'&&c.editor.points.length>=2){
+      rivers.push(this.editedRiver(c,view.world));
+    }
     drawRivers(ctx,view,riverPaths({...c.map,rivers},view.world),c.fields.river?.id);
-    ctx.save();if(c.type==='area')for(const area of c.map.areas)shape(area.points,true,false);
-    shape(c.points,['area','border'].includes(c.type)&&c.points.length>=3,true);ctx.restore();
+    ctx.save();
+    if(c.type==='area')c.map.areas.forEach((a,i)=>{if(i!==c.fields.index)shape(sampledPath(a,true),true,false)});
+    if(c.editor){
+      if(c.type!=='river')shape(sampledPath(c.editor,c.editor.closed),c.editor.closed&&c.editor.points.length>=3,true);
+      c.editor.draw(ctx,p=>view.project(...fromCanvasFraction(p,view.world)));
+    }else shape(c.points,false,true);
+    ctx.restore();
   }
 }

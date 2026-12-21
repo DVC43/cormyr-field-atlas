@@ -1,3 +1,4 @@
+import {sampledPath} from './path-shape.js';
 import {pathMeasure,riverPaths,scanRivers} from './rivers.js';
 import {originalTerrain,terrainDefault,terrainOverrides,waterKind} from './travel.js';
 // All terrain polygons use fractions of the fixed campaign canvas width and height.
@@ -12,19 +13,34 @@ export function inArea([x,y],vertices){
 const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 function cut(a,b,c,d){
+  if(Math.max(a[0],b[0])<Math.min(c[0],d[0])||Math.max(c[0],d[0])<Math.min(a[0],b[0])||
+     Math.max(a[1],b[1])<Math.min(c[1],d[1])||Math.max(c[1],d[1])<Math.min(a[1],b[1]))return null;
   const r=sub(b,a),s=sub(d,c),offset=sub(c,a),den=cross(r,s);
   if(Math.abs(den)<1e-14)return null;
   const t=cross(offset,s)/den,u=cross(offset,r)/den;
   return t>=0&&t<=1&&u>=0&&u<=1?t:null;
 }
-export function validPolygon(p){
-  if(!Array.isArray(p)||p.length<3||p.length>128)return false;
+export function validPolygon(points,bends){
+  if(!Array.isArray(points)||points.length<3||points.length>128)return false;
+  const p=sampledPath({points,bends},true);
   if(!p.every(v=>Array.isArray(v)&&v.length===2&&v.every(n=>Number.isFinite(n)&&n>=0&&n<=1)))return false;
   if(new Set(p.map(v=>v.join(','))).size!==p.length)return false;
   if(Math.abs(p.reduce((sum,v,i)=>sum+cross(v,p[(i+1)%p.length]),0))<1e-10)return false;
-  for(let i=0;i<p.length;i++)for(let j=i+2;j<p.length;j++){
-    if(i===0&&j===p.length-1)continue;
-    if(cut(p[i],p[i+1],p[j],p[(j+1)%p.length])!==null)return false;
+  // Only test pairs whose bounding boxes overlap. Sampling a long curved
+  // outline can produce many more edges than there are editable anchors.
+  const edges=p.map((a,i)=>{
+    const b=p[(i+1)%p.length];
+    return {a,b,i,left:Math.min(a[0],b[0]),right:Math.max(a[0],b[0]),top:Math.min(a[1],b[1]),bottom:Math.max(a[1],b[1])};
+  }).sort((a,b)=>a.left-b.left);
+  for(let i=0;i<edges.length;i++){
+    const e=edges[i];
+    for(let j=i+1;j<edges.length&&edges[j].left<=e.right;j++){
+      const f=edges[j],gap=Math.abs(e.i-f.i);
+      if(gap===1||gap===p.length-1||e.top>f.bottom||f.top>e.bottom)continue;
+      if(cut(e.a,e.b,f.a,f.b)!==null)return false;
+      const dir=sub(e.b,e.a);
+      if(cross(dir,sub(f.a,e.a))===0&&cross(dir,sub(f.b,e.a))===0)return false;
+    }
   }
   return true;
 }
@@ -63,13 +79,13 @@ export function canvasDistance(a,b,world){
 }
 
 // Routes and terrain share a campaign coordinate system independent of artwork.
-export function estimateOnMap(world,points,mode,profileMode,map){
+export function estimateOnMap(world,points,mode,profileMode,map,bends){
   if(!map?.miles_per_unit)return null;
   const factor=map.miles_per_unit;
-  const route=pathMeasure(points),water=profileMode?profileMode.medium==='water':mode==='boat';
+  const route=pathMeasure(sampledPath({points,bends},false,world)),water=profileMode?profileMode.medium==='water':mode==='boat';
   const {channels,events}=scanRivers(route,riverPaths(map,world),factor,water);
   const boundary={kind:0,points:[[0,0],[1,0],[1,1],[0,1]]};
-  const regions=[boundary,...map.areas],legacy=[1,1.35,1.28,1.8,1.18,1.65,1.3,1,1.8,1.45,1,1];
+  const regions=[boundary,...map.areas.map(a=>({...a,points:sampledPath(a,true)}))],legacy=[1,1.35,1.28,1.8,1.18,1.65,1.3,1,1.8,1.45,1,1];
   let costs=profileMode?.costs??legacy;
   if(map.terrain_types){
     const overrides=profileMode?terrainOverrides(profileMode):{};
