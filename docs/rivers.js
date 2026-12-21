@@ -16,7 +16,10 @@ export function pathMeasure(points){
   return {edges,length};
 }
 export function riverPaths(map,world){
-  return (map?.rivers||[]).map(river=>({...river,...pathMeasure(river.points.map(([x,y])=>[x*world.w,y*world.h])),
+  // The drawn square and the hit test share a footprint on the map.
+  // Zooming or reopening a saved route must not change which crossing it uses.
+  const markerHalf=Math.min(world.w,world.h)/240;
+  return (map?.rivers||[]).map(river=>({...river,markerHalf,...pathMeasure(river.points.map(([x,y])=>[x*world.w,y*world.h])),
     radius:map.miles_per_unit?river.width_ft/(10560*map.miles_per_unit):0}));
 }
 export function projectPoint(path,p){
@@ -67,6 +70,45 @@ function channelIntervals(e,r,a,b){
   }
   return ranges;
 }
+// Clip the approach and crossing against the marked square.
+function crossingContact(route,enter,leave,center,half){
+  let best=Infinity;
+  for(const leg of route.edges){
+    if(leg.start>leave)break;
+    let lo=Math.max(0,enter-leg.start),hi=Math.min(leg.size,leave-leg.start);
+    if(lo>hi)continue;
+    for(let axis=0;axis<2;axis++){
+      const v=leg.unit[axis],offset=center[axis]-leg.a[axis];
+      if(Math.abs(v)<1e-14){
+        if(Math.abs(offset)>half){hi=-1;break}
+      }else{
+        const a=(offset-half)/v,b=(offset+half)/v;
+        lo=Math.max(lo,Math.min(a,b));hi=Math.min(hi,Math.max(a,b));
+      }
+    }
+    if(lo>hi)continue;
+    const offset=sub(center,leg.a),nearest=clamp(dot(offset,leg.unit),lo,hi);
+    best=Math.min(best,Math.hypot(offset[0]-nearest*leg.unit[0],offset[1]-nearest*leg.unit[1]));
+  }
+  return best;
+}
+function matchCrossing(route,river,hit,enter,leave,scale){
+  const tolerance=Math.max(river.radius,50/(5280*scale));
+  let selected=null,bestDistance=Infinity,bestAlong=Infinity;
+  for(const site of river.crossings){
+    const station=site.position*river.length,along=Math.abs(station-hit.station);
+    // A site on a different reach of a winding river can be nearby on screen.
+    if(along>leave-enter+tolerance+Math.SQRT2*river.markerHalf)continue;
+    const center=pointAt(river,station);
+    const approach=Math.SQRT2*river.markerHalf;
+    const contact=crossingContact(route,enter-approach,leave+approach,center,river.markerHalf);
+    if(!Number.isFinite(contact)&&along>tolerance)continue;
+    if(contact<bestDistance||(contact===bestDistance&&along<bestAlong)){
+      selected=site;bestDistance=contact;bestAlong=along;
+    }
+  }
+  return selected;
+}
 export function scanRivers(route,rivers,scale,water){
   const channels=route.edges.map(()=>[]),events=[];
   for(const river of rivers){
@@ -97,13 +139,7 @@ export function scanRivers(route,rivers,scale,water){
       if(near.side*far.side>=0)continue;
       const hit=hits.find(h=>h.at>=enter-1e-9&&h.at<=leave+1e-9);
       if(!hit)continue;
-      // Match by distance along this river, so a crossing on a nearby bend cannot win.
-      const tolerance=Math.max(river.radius,50/(5280*scale));
-      let marked=null,best=Infinity;
-      for(const site of river.crossings){
-        const distance=Math.abs(site.position*river.length-hit.station);
-        if(distance<=tolerance&&distance<best){marked=site;best=distance}
-      }
+      const marked=matchCrossing(route,river,hit,enter,leave,scale);
       events.push({at:hit.at,river:river.name,type:marked?.type,minutes:marked?.delay_min??null});
     }
   }
@@ -119,8 +155,12 @@ export function drawRivers(ctx,view,rivers,selected){
     ctx.strokeStyle=river.id===selected?'#074a75':'#286c86';ctx.lineWidth=1.5;ctx.stroke();
     for(const site of river.crossings){
       const [x,y]=view.project(...pointAt(river,site.position*river.length));
-      ctx.fillStyle='#fff5ce';ctx.strokeStyle='#67492e';ctx.lineWidth=1.5;
-      ctx.fillRect(x-5,y-5,10,10);ctx.strokeRect(x-5,y-5,10,10);
+      ctx.strokeStyle='#67492e';ctx.lineWidth=1.5;
+      const half=river.markerHalf*view.scale;
+      ctx.fillStyle='#fff5ce80';ctx.fillRect(x-half,y-half,2*half,2*half);
+      ctx.strokeRect(x-half,y-half,2*half,2*half);
+      if(half>7){ctx.fillStyle='#67492e';ctx.fillRect(x-2,y-2,4,4)}
+
     }
   }
   ctx.restore();

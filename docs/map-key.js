@@ -167,7 +167,7 @@ export class MapKey {
       image(k?.icon_path,'Current icon','keyIcon')+fileInput('keyIcon',k?'Replace icon (optional)':'Icon image',!k)+area('keyDetails','Icon details (optional)',k?.details,15000)+
       '<fieldset><legend>Optional location fields</legend>'+Object.entries(options).map(([id,title])=>check('enable-'+id,title,enabled.includes(id))).join('')+'</fieldset>'+
       '<div id="keyDefault">'+image(k?.image_path,'Current default image','keyPhoto')+fileInput('typeImage','Default location image (optional)')+(k?.image_path?check('clearDefault','Remove default image',false):'')+'</div>'+
-      '<button type="submit" class="btn primary">Save key entry</button></form>'+(k?button('deleteKey','Delete key type'):''),()=>this.list());
+      '<div class="btnrow"><button type="submit" class="btn primary">Save key entry</button>'+(k?button('deleteKey','Delete key type'):'')+'</div></form>',()=>this.list());
     if(k)listen('deleteKey',()=>this.deleteType(k));
     const toggle=()=>$('keyDefault').hidden=!$('enable-image').checked;
     toggle();$('enable-image').onchange=toggle;

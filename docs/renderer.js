@@ -5,7 +5,7 @@ export class MapRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.world = world;
-    this.layers = {};
+    this.layers = {borders:true,labels:true};
     this.overlays = [];
     this.minZoom=.52;this.maxZoom=14;
     this.cam = {x: world.w / 2, y: world.h / 2, zoom: 1};

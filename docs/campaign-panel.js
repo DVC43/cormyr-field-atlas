@@ -32,14 +32,16 @@ export function seedInput(target,report){
   input.onchange=async()=>{input.disabled=true;try{await importPlate(input.files,report);location.reload()}catch(e){report(e.message);input.disabled=false;input.value=''}};
 }
 export async function settings(api){
-  const manage=isDM()?btn('artSettings','Map Layers')+btn('partySettings','Manage players')+btn('travelSettings','Travel settings')+btn('mapSetup','Map setup'):'';
+  const manage=isDM()?btn('artSettings','Map Layers')+btn('partySettings','Manage players')+btn('travelSettings','Travel settings')+btn('mapSetup','Map setup')+btn('terrainSetup','Terrain Setup')+btn('cartographySetup','Cartography'):'';
   const preview=campaign.role==='dm'?btn('previewMode',campaign.preview?'Return to DM view':'Preview as player'):'';
   show(isDM()?'Campaign settings':'Your campaign','<p>'+escape(accountLabel(campaign.user.email))+' · '+(isDM()?'Dungeon Master':campaign.preview?'Player preview':'Player')+'</p>'+
     '<div class="campaignActions" aria-label="Campaign actions">'+manage+preview+btn('signOut','Sign out')+'</div>');
   run('signOut',signOut);
   if(campaign.role==='dm')run('previewMode',async()=>{sessionStorage.setItem('atlas-preview',campaign.preview?'':'1');location.reload()});
   if(!isDM())return;
-  run('mapSetup',()=>api.mapSetup());
+  run('mapSetup',()=>api.mapSetup('map'));
+  run('terrainSetup',()=>api.mapSetup('terrain'));
+  run('cartographySetup',()=>api.mapSetup('cartography'));
   run('travelSettings',()=>travelList(api));
   run('artSettings',()=>artList(api));run('partySettings',()=>party(api));
 }
@@ -56,8 +58,8 @@ async function party(api){
 }
 function managePlayer(member,api){
   const who=accountLabel(member.email),target={email:member.email,id:member.id};
-  show(who,'<form id="passwordForm"><label>New player password<input id="newPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label><button class="btn primary">Set password</button></form><div class="btnrow">'+
-    (member.protected||!member.id?btn('clearPassword',member.id?'Remove password':'Enable name-only access'):'')+btn('removePlayer','Remove player')+'</div>',()=>party(api));
+  show(who,'<form id="passwordForm"><label>New player password<input id="newPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label><div class="btnrow"><button class="btn primary">Set password</button>'+
+    (member.protected||!member.id?btn('clearPassword',member.id?'Remove password':'Enable name-only access'):'')+btn('removePlayer','Remove player')+'</div></form>',()=>party(api));
   async function update(value){
     await playerRequest('password',{...target,password:value},true);await party(api);
     status(value?'Password updated.':'Player can now enter by name.');
@@ -94,8 +96,9 @@ function artList(api){
 function artEdit(art,api){
   const coords=[['x','Left offset (%)',0,-100,100],['y','Top offset (%)',0,-100,100],['width','Width (%)',100,.1,300],['height','Height (%)',100,.1,300],['opacity','Opacity (%)',100,0,100]];
   const back=()=>artList(api);
-  const form='<form id="artForm">'+field('artName','Layer name',art?.name||'')+'<label>'+(art?'Replace image (optional)':'Image file')+'<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>' +'<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+check('artRevealed','Available in player view',art?.revealed)+'<button class="btn primary">Save artwork</button></form>';
-  show(art?'Edit artwork':'Add artwork',(art?.deleting?'':form)+(art?btn('deleteArt',art.deleting?'Finish removing artwork':'Delete artwork'):''),back);
+  const remove=art?btn('deleteArt',art.deleting?'Finish removing artwork':'Delete artwork'):'';
+  const form='<form id="artForm">'+field('artName','Layer name',art?.name||'')+'<label>'+(art?'Replace image (optional)':'Image file')+'<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>' +'<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+check('artRevealed','Available in player view',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save artwork</button>'+remove+'</div></form>';
+  show(art?'Edit artwork':'Add artwork',art?.deleting?remove:form,back);
   if(art)run('deleteArt',async()=>{
     if(!art.deleting&&!confirm('Delete '+art.name+' and its image?'))return;
     if(!art.deleting)art=await change('atlas_artwork',{deleting:true,revealed:false},art);
@@ -130,7 +133,7 @@ function editMode(prior,api){
     '<label>Travels on<select id="modeMedium"><option value="land">Land</option><option value="water">Water</option></select></label>'+
     check('usePaces','Use slow, normal and fast paces and forced-march saves',mode.use_paces)+
     '<fieldset><legend>Terrain cost multipliers</legend><p class="hint">1× is ordinary travel. 2× costs twice as much movement. On land, roads and trails take priority. Off-road, use the higher ground-cover or landform cost.</p><div class="fieldrow">'+costs+'</div></fieldset>'+
-    '<button class="btn primary" type="submit">Save travel mode</button></form>'+(prior?btn('deleteMode','Delete travel mode'):''),()=>travelList(api));
+    '<div class="btnrow"><button class="btn primary" type="submit">Save travel mode</button>'+(prior?btn('deleteMode','Delete travel mode'):'')+'</div></form>',()=>travelList(api));
   const medium=$('modeMedium');
   medium.value=mode.medium;
   function showCosts(){terrainNames.forEach((_,i)=>{
