@@ -5,7 +5,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {referenceURL, linkedNotes} from './links.js';
-import {MapKey} from './map-key.js?v=7d5887bc9bfd';
+import {MapKey} from './map-key.js?v=e856216f0fe4';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -120,7 +120,8 @@ function regionHead(){
  const meta='<div class="regionMeta"><span class="era">c. 1353 DR</span>'+(campaign.preview?'<span>Player preview</span>':'')+'</div>';
  return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p>'+
    '<div class="regionTitle"><div><h1>Cormyr</h1>'+meta+'</div>'+
-   '<img src="./assets/cormyr-crest.webp?v=76f558b7b5be" alt="Crest of Cormyr" width="74" height="74"></div></div>';
+   '<button type="button" class="photoButton" data-act="crest" aria-label="Enlarge the Crest of Cormyr" aria-haspopup="dialog">'+
+   '<img src="./assets/cormyr-crest.webp?v=eb4f1992c992" alt="Crest of Cormyr" width="190" height="222"></button></div></div>';
 }
 function getSelected(){return selected?journal[selected.type].find(r=>r.id===selected.id):null}
 function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={follow:followStart===null?'Select the boarding point on the river.':'Select the landing point on the same river.',keyPlace:'Select a location on the map. Press Escape to cancel.',place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';canvas.classList.toggle('drawing',!!action)}
@@ -334,6 +335,12 @@ panel.addEventListener('change',e=>{
 panel.addEventListener('submit',async e=>{e.preventDefault();syncDraft();if(!draft||!draft.name.trim()){notify('Enter a name to save.');return}const isRoute=screen==='route';if((isRoute&&draft.points.length<2)||(screen==='marker'&&!draft.point))return;if(!isRoute&&draft.url&&!referenceURL(draft.url)){notify('Use www.example.com or an HTTP or HTTPS address.');return}
  const item={...draft,id:draft.id||crypto.randomUUID(),name:draft.name.trim()};if(isRoute)item.pace=Number(item.pace);const type=isRoute?'routes':screen==='note'?'notes':'markers';if(e.target.dataset.saving)return;e.target.dataset.saving='1';const saved=await saveItem(type,item);delete e.target.dataset.saving;if(saved){detail(type,item.id);notify(isRoute?'Route saved to field journal.':'Entry saved to field journal.')}});
 panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if(!btn||!world)return;const act=btn.dataset.act;
+ if(act==='crest'){
+   const src='./assets/cormyr-crest-full.webp?v=b930f3538347';
+   mapKey.cards.openPhoto(src,'Crest of Cormyr',Promise.resolve(src));
+   $('photoDialog').addEventListener('close',()=>panel.querySelector('[data-act="crest"]')?.focus({preventScroll:true}),{once:true});
+   return;
+ }
  if(mapControls.capture)mapControls.interrupted();
  if (btn.dataset.layer) {const k=btn.dataset.layer;view.layers[k]=!view.layers[k];refreshLayers();return}
  if (act==='mapKey'||act==='mapReference') {mapKey.list();return}

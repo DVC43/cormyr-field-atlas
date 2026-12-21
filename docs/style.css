@@ -106,7 +106,8 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 
 .regionTitle{clear:both;display:grid;grid-template-columns:minmax(0,1fr) clamp(3.5rem,27%,4.625rem);align-items:center;gap:.75rem;padding-inline-end:.375rem}
 .regionTitle h1{margin:0 0 .4rem}
-.regionTitle img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain}
+.regionTitle .photoButton{width:100%;aspect-ratio:1}
+.regionTitle img{display:block;width:100%;height:100%;object-fit:contain}
 dialog .btnrow{display:flex;align-items:center;flex-wrap:nowrap;gap:.5rem;max-width:100%;min-width:0;overflow-x:auto;padding:.2rem .1rem .4rem}
 dialog .btnrow>.btn{flex:0 0 auto;white-space:nowrap}
 #campaignBody .btnrow{flex-wrap:wrap;overflow:visible}

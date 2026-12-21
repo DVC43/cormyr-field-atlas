@@ -141,10 +141,10 @@ export class EntryDetails {
     }
     $('photoOut').disabled=this.scale===1;$('photoIn').disabled=this.scale===8;
   }
-  openPhoto(path,label){
+  openPhoto(path,label,source=assetURL(path)){
     this.path=path;this.scale=1;
     $('photoTitle').textContent=label;this.img.alt=label;this.img.removeAttribute('src');this.viewer.showModal();
-    assetURL(path).then(url=>{if(this.path===path&&this.viewer.open)this.img.src=url}).catch(()=>{if(this.path===path)this.img.alt=label+' (image unavailable)'});
+    source.then(url=>{if(this.path===path&&this.viewer.open)this.img.src=url}).catch(()=>{if(this.path===path)this.img.alt=label+' (image unavailable)'});
   }
   open(entry){
     this.entryId=entry.id;const group=groups[entry.kind],name=titleOf(entry);

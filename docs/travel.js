@@ -1,6 +1,8 @@
 export const terrainNames=['Open lowland','Woodland','Moorland','Marsh','Foothills','Mountain','Fresh water','Inland sea','Escarpment','Desert','Road','Trail'];
 export const landCosts=[1,2,1,2,1,2,1,1,2,1,1,1];
 export const originalTerrain=terrainNames.map((name,i)=>({name,difficult:landCosts[i]===2}));
+// Area kinds and saved mode overrides use permanent catalog positions.
+export const activeTerrainTypes=types=>types.flatMap((type,kind)=>type.deleted?[]:[{...type,kind}]);
 export const waterKind=i=>i===6||i===7;
 export const terrainDefault=(type,medium)=>type.difficult&&medium==='land'?2:1;
 export const terrainLabel=(type,i)=>type.name+' · '+(waterKind(i)?'Water':type.difficult?'Difficult · 2×':'Ordinary · 1×');
@@ -29,7 +31,7 @@ export function copyMode(mode){
   if(mode.terrain_overrides!=null){
     const entries=Object.entries(mode.terrain_overrides);
     if(typeof mode.terrain_overrides!=='object'||Array.isArray(mode.terrain_overrides)||
-       entries.some(([k,v])=>!/^(0|[1-9][0-9]{0,2})$/.test(k)||Number(k)>=128||!Number.isFinite(v)||v<1||v>10))
+       entries.some(([k,v])=>!/^(0|[1-9][0-9]{0,8})$/.test(k)||!Number.isFinite(v)||v<1||v>10))
       throw new Error('Invalid terrain override. Reopen the campaign travel settings.');
     profile.terrain_overrides={...mode.terrain_overrides};
   }

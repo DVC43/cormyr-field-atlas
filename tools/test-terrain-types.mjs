@@ -26,4 +26,25 @@ near(extra(pinned),50);
 near(extra(adjusted),25);
 area.kind=6;
 near(estimateOnMap(world,points,'walk',walk,map).unmatched,50);
-console.log('Terrain defaults, mode overrides, legacy costs, renaming and water travel passed.');
+
+// Deletion exposes the surviving area underneath and ignores obsolete saved
+// overrides, including when a new terrain later has the same display name.
+map.areas=[{...area,kind:1},{...area,kind:12}];
+const oldMode=journey({...walk,terrain_overrides:{12:4}}).profile;
+near(extra(oldMode),150);
+map.areas.pop();
+map.terrain_types[12]={deleted:true};
+near(extra(oldMode),50);
+map.terrain_types.push({name:'Reed beds',difficult:false});
+map.areas[0].kind=13;
+near(extra(oldMode),0);
+
+map.areas=[];
+map.terrain_types[0]={deleted:true};
+map.terrain_types[6]={deleted:true};
+const legacyCosts=[...landCosts];legacyCosts[0]=4;legacyCosts[6]=3;
+near(extra({...walk,costs:legacyCosts}),0);
+map.rivers=[{id:'r',name:'River',width_ft:50,points:[[0,.5],[1,.5]],crossings:[]}];
+const boat=estimateOnMap(world,points,'boat',{...walk,medium:'water',costs:legacyCosts},map);
+assert.ok(boat.valid);near(boat.extraMiles,0);
+console.log('Terrain defaults, overrides, deletion, route recalculation and water travel passed.');
