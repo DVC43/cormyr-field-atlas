@@ -1,23 +1,36 @@
+import {colorField,bindColorField} from './atlas-dialogs.js';
 import {escape as esc,show,run} from './campaign-panel.js';
 
 const $=id=>document.getElementById(id);
 const button=(id,label)=>'<button class="btn" type="button" id="'+id+'">'+esc(label)+'</button>';
 const field=(label,id,value,attributes)=>'<label>'+label+'<input id="'+id+'" value="'+esc(value)+'" '+attributes+'></label>';
 const submit=(text,enabled)=>'<button type="submit" class="btn primary" '+(enabled?'':'disabled')+'>'+text+'</button>';
-const paint=(id,color)=>field('Color',id,color,'type="color"');
-const limits={size:[6,96],opacity:[0,100],curve:[-100,100],rotation:[-180,180]};
+const limits={size:[6,96],spacing:[-10,100],opacity:[0,100],curve:[-100,100],rotation:[-180,180]};
 const measurement=document.createElement('canvas').getContext('2d');
 
 // Work in a 1,000-unit wide map. The SVG viewBoxes track the artwork camera,
 // so lettering, its curve, and its anchor stay together through pan and zoom.
+function letterSpacing(label){
+  const value=label.spacing;
+  return Number.isInteger(value)&&value>=limits.spacing[0]&&value<=limits.spacing[1]?value:0;
+}
 function lettering(label,id,x,y){
   const {size,curve,rotation,color,opacity}=label;
   measurement.font='italic 600 '+size+'px "Atlas Lettering", Georgia, serif';
-  const width=Math.max(size,measurement.measureText(label.name).width)*1.15;
+  const tracking=size*letterSpacing(label)/100;
+  // Use the same tracking for measuring the curved path and painting its text.
+  let measured;
+  if('letterSpacing' in measurement){
+    measurement.letterSpacing=tracking+'px';
+    measured=measurement.measureText(label.name).width;
+  }else{
+    measured=measurement.measureText(label.name).width+Array.from(label.name).length*tracking;
+  }
+  const width=Math.max(size,measured)*1.15;
   const rise=curve*width/200;
   return '<g transform="translate('+x+' '+y+') rotate('+rotation+')" opacity="'+opacity/100+'">'+
     '<path id="'+id+'" fill="none" stroke="none" d="M '+(-width/2)+' '+rise+' Q 0 '+(-rise)+' '+width/2+' '+rise+'"/>'+
-    '<text class="mapLettering" fill="'+esc(color)+'" font-size="'+size+'" text-anchor="middle"><textPath href="#'+id+'" startOffset="50%">'+esc(label.name)+'</textPath></text></g>';
+    '<text class="mapLettering" fill="'+esc(color)+'" font-size="'+size+'" letter-spacing="'+tracking+'" text-anchor="middle"><textPath href="#'+id+'" startOffset="50%">'+esc(label.name)+'</textPath></text></g>';
 }
 export class CartographyLayers {
   constructor(){
@@ -73,8 +86,9 @@ export function borderForm(editor,map,b){
   const existing=map.borders.some(i=>i.id===b.id);
   show(existing?'Edit border':'Draw border','<form id="borderForm">'+field('Territory name','territory',b.name,'required maxlength="100"')+
     '<label>Territory type<select id="borderType"><option value="kingdom">Kingdom</option><option value="city-state">Independent city-state</option></select></label>'+
-    paint('borderColor',b.color)+'<p>'+b.points.length+' boundary points</p><div class="btnrow">'+button('drawBorder',b.points.length?'Redraw outline':'Draw outline')+
+    colorField('borderColor','Border color',b.color)+'<p>'+b.points.length+' boundary points</p><div class="btnrow">'+button('drawBorder',b.points.length?'Redraw outline':'Draw outline')+
     submit('Save border',b.points.length>=3)+(existing?button('removeFeature','Delete border'):'')+'</div></form>',()=>editor.open('cartography'));
+  bindColorField('borderColor');
   $('borderType').value=b.kind;
   const read=()=>({...b,name:$('territory').value.trim(),kind:$('borderType').value,color:$('borderColor').value});
   run('drawBorder',()=>editor.begin(map,'border',{item:read()}));
@@ -83,9 +97,9 @@ export function borderForm(editor,map,b){
 }
 export function labelForm(editor,map,label){
   const existing=map.map_labels.some(i=>i.id===label.id);
-  const names={size:'Font size (at 1,000 px map width)',opacity:'Opacity (%)',curve:'Curvature (−100 to 100)',rotation:'Rotation (degrees)'};
-  const controls=Object.entries(limits).map(([key,[min,max]])=>field(names[key],key,label[key],'type="number" required step="1" min="'+min+'" max="'+max+'"')).join('');
-  show(existing?'Edit map label':'Add map label','<form id="labelForm">'+field('Label text','labelText',label.name,'required maxlength="100"')+paint('labelColor',label.color)+
+  const names={size:'Font size (at 1,000 px map width)',spacing:'Letter spacing (% of font size)',opacity:'Opacity (%)',curve:'Curvature (−100 to 100)',rotation:'Rotation (degrees)'};
+  const controls=Object.entries(limits).map(([key,[min,max]])=>field(names[key],key,key==='spacing'?letterSpacing(label):label[key],'type="number" required step="1" min="'+min+'" max="'+max+'"')).join('');
+  show(existing?'Edit map label':'Add map label','<form id="labelForm">'+field('Label text','labelText',label.name,'required maxlength="100"')+colorField('labelColor','Label color',label.color)+
     '<div class="fieldrow">'+controls+'</div><svg id="labelPreview" role="img" aria-label="Label preview" viewBox="-150 -55 300 110"></svg>'+
     '<div class="btnrow">'+button('placeLabel',label.point?'Move label':'Place label')+submit('Save label',!!label.point)+(existing?button('removeFeature','Delete label'):'')+'</div></form>',()=>editor.open('cartography'));
   const read=()=>({...label,name:$('labelText').value.trim(),color:$('labelColor').value,...Object.fromEntries(Object.keys(limits).map(k=>[k,$(k).valueAsNumber]))});
@@ -99,6 +113,7 @@ export function labelForm(editor,map,label){
     const scale=Math.max(1,width/280,height/100);
     svg.setAttribute('viewBox',[-150*scale,-60*scale,300*scale,120*scale].join(' '));
   };
+  bindColorField('labelColor',preview);
   $('labelForm').oninput=preview;preview();
   run('placeLabel',()=>{
     for(const k of Object.keys(limits))if(!$(k).reportValidity())return;

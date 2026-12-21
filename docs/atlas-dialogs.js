@@ -1,4 +1,4 @@
-import {change,isDM} from './campaign.js';
+import {change,isDM,markerColor} from './campaign.js';
 
 const byId=id=>document.getElementById(id);
 
@@ -100,7 +100,27 @@ byId('colorForm').onsubmit=e=>{
   const color=selectedHex();
   if(color)colorDialog.close(color);
 };
-export function chooseMarkerColor(current){
+// All three editors share the button, palette, hex validation, and commit/cancel flow.
+export function colorField(id,title,value){
+  const color=markerColor(value);
+  return '<div class="atlasColorField"><span>'+title+'</span><button class="btn" type="button" id="'+id+'" value="'+color+
+    '" aria-label="Change '+title.toLowerCase()+'" aria-haspopup="dialog"><span class="colorChip" style="background-color:'+color+
+    '"></span><span class="colorValue">'+color+'</span></button></div>';
+}
+export function bindColorField(id,onChange){
+  const button=byId(id);
+  button.onclick=async()=>{
+    const title=button.parentElement.firstElementChild.textContent;
+    byId('colorTitle').textContent=title;
+    const color=await chooseColor(button.value);
+    if(!color||!button.isConnected)return;
+    button.value=color;
+    button.querySelector('.colorChip').style.backgroundColor=color;
+    button.querySelector('.colorValue').textContent=color;
+    onChange?.(color);
+  };
+}
+function chooseColor(current){
   hex.value=current;
   previewColor();
   // Escape and Cancel must discard even after a previous visit saved a color.
