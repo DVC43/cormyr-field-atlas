@@ -180,9 +180,10 @@ export class MapControls {
   toolbar(){
     const el=$('mapEditToolbar'),c=this.capture;el.hidden=!c;
     if(!c){el.replaceChildren();return}
-    const labels={border:['Border','Use outline',3],area:['Terrain area','Use boundary',3],river:['River','Use centerline',2],route:['Route','Use path',2],
-      label:['Label · select an anchor','Use position',1],scale:['Scale · select two landmarks','Enter distance',2],crossing:['Crossing · select a point on the river','Use location',1]};
-    const [prompt,finish,minimum]=labels[c.type],editor=c.editor,points=editor?.points||c.points;
+    const labels={border:['Border',3],area:['Terrain area',3],river:['River',2],route:['Route',2],
+      label:['Label · select an anchor',1],scale:['Scale · select two landmarks',2],crossing:['Crossing · select a point on the river',1]};
+    const [prompt,minimum]=labels[c.type],editor=c.editor,points=editor?.points||c.points;
+    const finish=c.type==='scale'?'Enter distance':'Accept';
     el.innerHTML='<strong>'+prompt+' ('+points.length+')</strong>'+
       (editor?'<small>Click to add a point. Drag a circle to move it or a diamond to bend. Select a diamond to insert or straighten.</small>'+
         button('insertPoint','Insert point')+button('straighten','Straighten')+

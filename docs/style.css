@@ -71,8 +71,7 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .routeFields label{display:block;margin:0;line-height:1.15}
 .routeFields .routeTip{width:100cqi}
 .routeFields>div:last-child .routeTip{inset-inline-start:auto;inset-inline-end:0}
-.routeActions{flex-wrap:nowrap}
-.editor .routeActions .btn{flex:1;min-width:0;white-space:nowrap;gap:4px;padding-inline:4px}
+.editor .routeActions .btn{flex:1 0 auto;gap:4px;padding-inline:4px}
 .routeActions .ico{width:16px;height:16px}
 .dailyPlan p{margin:5px 0}
 .routeCard{font-size:14px;line-height:1.45}
