@@ -6,6 +6,11 @@ import {db,campaign,checked,change,importPlate,isDM} from './campaign.js';
 const $=id=>document.getElementById(id);
 export const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const btn=(id,text)=>'<button class="btn" type="button" id="'+id+'">'+escape(text)+'</button>';
+export function settingsList(items,prefix,label=item=>item.name){
+  if(!items.length)return '';
+  const rows=items.map((item,i)=>'<li>'+btn(prefix+'-'+i,label(item))+'</li>');
+  return '<ul class="settingsList">'+rows.join('')+'</ul>';
+}
 const check=(id,label,on)=>'<label class="inlineCheck"><input id="'+id+'" type="checkbox" '+(on?'checked':'')+'>'+escape(label)+'</label>';
 const field=(id,label,value,max=150)=>'<label>'+escape(label)+'<input required id="'+id+'" maxlength="'+max+'" value="'+escape(value)+'"></label>';
 export function status(text){$('campaignStatus').textContent=text}
@@ -133,8 +138,8 @@ function artEdit(art,api){
 
 function travelList(api){
   const modes=campaign.modes;
-  show('Travel settings','<div class="playerList">'+modes.map((m,i)=>btn('travel-'+i,m.name+' · '+m.mph+' mph')).join('')+
-    '</div>'+btn('addMode','Add travel mode'),closeSettings);
+  show('Travel settings',settingsList(modes,'travel',m=>m.name+' · '+m.mph+' mph')+
+    '<div class="btnrow">'+btn('addMode','Add travel mode')+'</div>',closeSettings);
   run('addMode',()=>editMode(null,api));
   modes.forEach((m,i)=>run('travel-'+i,()=>editMode(m,api)));
 }

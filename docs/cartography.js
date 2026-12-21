@@ -1,5 +1,5 @@
 import {colorField,bindColorField} from './atlas-dialogs.js';
-import {escape as esc,show,run} from './campaign-panel.js';
+import {escape as esc,show,run,settingsList} from './campaign-panel.js';
 
 const $=id=>document.getElementById(id);
 const button=(id,label)=>'<button class="btn" type="button" id="'+id+'">'+esc(label)+'</button>';
@@ -62,10 +62,9 @@ export function cartographySetup(editor,map,back){
   if(!Array.isArray(map.borders)||!Array.isArray(map.map_labels)){
     show('Cartography','<p>Install the Cartography Setup update on the NAS to manage borders and map labels.</p>',back);return;
   }
-  function list(items,prefix){return '<ul class="areaList">'+items.map((v,i)=>'<li>'+button(prefix+i,v.name)+'</li>').join('')+'</ul>'}
   show('Cartography','<fieldset><legend>Borders</legend><p class="hint">Kingdoms have solid outlines. Independent city-states have dashed outlines.</p>'+
-    list(map.borders,'border-')+button('addBorder','Draw border')+'</fieldset><fieldset><legend>Map labels</legend>'+
-    list(map.map_labels,'label-')+button('addLabel','Add map label')+'</fieldset>',back);
+    settingsList(map.borders,'border')+button('addBorder','Draw border')+'</fieldset><fieldset><legend>Map labels</legend>'+
+    settingsList(map.map_labels,'label')+button('addLabel','Add map label')+'</fieldset>',back);
   run('addBorder',()=>borderForm(editor,map,{id:crypto.randomUUID(),name:'',kind:'kingdom',color:'#785a78',points:[]}));
   run('addLabel',()=>labelForm(editor,map,{id:crypto.randomUUID(),name:'',color:'#315a66',opacity:90,size:22,curve:0,rotation:0,point:null}));
   map.borders.forEach((b,i)=>run('border-'+i,()=>borderForm(editor,map,b)));

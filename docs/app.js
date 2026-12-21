@@ -116,7 +116,7 @@ function editHead(title,text,back='Atlas',info=''){
  return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+back+'</button>'+
    (info?'<div class="routeHelpLine">'+heading+info+'</div>':heading)+(text?'<p class="hint">'+esc(text)+'</p>':'')+'</div>';
 }
-function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><div class="regionTitle"><h1>Cormyr</h1><img src="./assets/cormyr-seal.jpg" alt="Seal of Cormyr" width="37" height="43"></div><div class="regionMeta"><span class="era">c. 1353 DR</span>'+(isDM()?'<span>DM field atlas</span>':campaign.preview?'<span>Player preview</span>':'')+'</div></div>'}
+function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><div class="regionTitle"><h1>Cormyr</h1><img src="./assets/cormyr-crest.webp" alt="Crest of Cormyr" width="54" height="51"></div><div class="regionMeta"><span class="era">c. 1353 DR</span>'+(campaign.preview?'<span>Player preview</span>':'')+'</div></div>'}
 function getSelected(){return selected?journal[selected.type].find(r=>r.id===selected.id):null}
 function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={follow:followStart===null?'Select the boarding point on the river.':'Select the landing point on the same river.',keyPlace:'Select a location on the map. Press Escape to cancel.',place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';canvas.classList.toggle('drawing',!!action)}
 function renderPanel(){
@@ -384,8 +384,8 @@ function journalMarkerAt(x,y){
 function updateMarkerTip(){
   if(!pointerPosition||mapControls.capture||document.querySelector('dialog[open]')){markerTip.hidden=true;return}
   const [x,y]=pointerPosition;
-  const item=mapKey.placeAt(x,y,view)||journalMarkerAt(x,y);
-  if(!item){markerTip.hidden=true;return}
+  const item=journalMarkerAt(x,y);
+  if(!item||mapKey.placeAt(x,y,view)){markerTip.hidden=true;return}
   if(markerTip.textContent!==item.name)markerTip.textContent=item.name;
   markerTip.hidden=false;
   const width=markerTip.offsetWidth,height=markerTip.offsetHeight;

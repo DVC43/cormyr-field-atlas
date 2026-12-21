@@ -32,7 +32,7 @@ In **Trace a route**, click the map to set points. Press **Esc** to finish traci
 - **Distance scale.** Choose **Calibrate with two points**, click two landmarks or the ends of a scale bar, enter their known distance in miles, and save. The scale bar, journal distances, and route estimates update. **Clear scale** leaves the route paths available until you calibrate again.
 - **Zoom limits.** Set the minimum and maximum as multiples of the zoom that fits the map canvas. Equal values lock the zoom. Both DM and player views use these limits.
 
-Markers, borders, and map labels share the preset swatches, custom hex field, **Save color**, and **Cancel**. Hover over a visible journal pin or placed Map Key icon to read its name.
+Markers, borders, and map labels share the preset swatches, custom hex field, **Save color**, and **Cancel**. Hover over a visible Field Journal marker to read its name. Click a placed Map Key icon to open its location details.
 
 ## Publishing or restoring the viewer
 
@@ -48,4 +48,4 @@ The self-hosted campaign database already contains the atlas schema and the orig
 
 ## Credits
 
-The sidebar displays the [Seal of Cormyr](https://ws-forgottenrealms.wikidot.com/cormyr). The illustrated base map credits Adam Whitehead (2022). Forgotten Realms is a Wizards of the Coast setting. The map lettering uses Cormorant Garamond under the SIL Open Font License (see docs/assets/Cormorant-Garamond-LICENSE.txt). The viewer includes Supabase JS 2.120.0 and its accompanying license in `docs/vendor/`. Original map artwork, indexes, and campaign data are held privately.
+The sidebar crest is an original illustration of Cormyr’s Purple Dragon for this atlas. The illustrated base map credits Adam Whitehead (2022). Forgotten Realms is a Wizards of the Coast setting. The map lettering uses Cormorant Garamond under the SIL Open Font License (see docs/assets/Cormorant-Garamond-LICENSE.txt). The viewer includes Supabase JS 2.120.0 and its accompanying license in `docs/vendor/`. Original map artwork, indexes, and campaign data are held privately.
