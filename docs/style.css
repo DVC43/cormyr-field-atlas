@@ -41,7 +41,16 @@
 #campaignDialog:has(.campaignActions){width:max-content;max-width:calc(100vw - 2rem)}
 .campaignActions{display:flex;align-items:center;flex-wrap:nowrap;gap:.5rem;overflow-x:auto;padding:.2rem .1rem .6rem}
 .campaignActions .btn{flex:none;white-space:nowrap}
-.editor #markerColor{width:4rem;height:2.4rem;padding:.2rem;cursor:pointer}
+.markerColorField{display:grid;justify-items:start;gap:5px;margin-bottom:13px;font-size:13px;font-weight:650}
+.colorChip{display:inline-block;width:1.4rem;height:1.4rem;border-radius:4px;border:1px solid #0004}
+#colorDialog{width:min(23rem,94vw)}
+#colorPresets{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
+#colorPresets button{background:var(--swatch);width:2.4rem;height:2.4rem;border:1px solid #0004;border-radius:5px}
+#colorPresets [aria-pressed=true]{box-shadow:inset 0 0 0 2px white,inset 0 0 0 4px #263d34}
+#colorHex{border-inline-start:1.2rem solid var(--swatch,#ddd)}
+#aboutText{white-space:pre-wrap;overflow-wrap:anywhere}
+#editAbout{margin-top:.7rem}
+.editHead h2{overflow-wrap:anywhere}
 
 #mapEditToolbar{position:absolute;z-index:6;left:50%;bottom:3.8rem;transform:translateX(-50%);display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;width:max-content;max-width:92%;padding:.5rem .7rem;background:var(--paper);border:1px solid var(--line);border-radius:.4rem;box-shadow:0 2px 6px #0002}
 #mapEditToolbar[hidden]{display:none}

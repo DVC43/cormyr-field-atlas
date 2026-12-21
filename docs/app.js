@@ -1,3 +1,4 @@
+import {setupAbout,chooseMarkerColor} from './atlas-dialogs.js?v=e4d65118d281';
 import {MapControls} from './map-controls.js';
 import {estimateOnMap} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary} from './travel.js';
@@ -8,7 +9,7 @@ import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
 import {showLogin} from './players.js';
 import {markerColor,db,configured,campaign,assetURL,fileBlob,isDM,change,loadRecords,currentMember,journalData} from './campaign.js';
-import {settings,seedInput,signOut} from './campaign-panel.js';
+import {settings,seedInput,signOut,show,run} from './campaign-panel.js';
 const $=id=>document.getElementById(id),ic=window.atlasIcon;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const canvas=$('vectors'),vp=$('viewport'),panel=$('panel'),overlay=canvas.getContext('2d');
@@ -114,7 +115,7 @@ function editHead(title,text,back='Atlas',info=''){
  return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+back+'</button>'+
    (info?'<div class="routeHelpLine">'+heading+info+'</div>':heading)+(text?'<p class="hint">'+esc(text)+'</p>':'')+'</div>';
 }
-function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><h1>Cormyr</h1><div class="regionMeta"><span class="era">c. 1353 DR</span><span>'+(isDM()?'DM field atlas':campaign.preview?'Player preview':'Player field atlas')+'</span></div></div>'}
+function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><h1>Cormyr</h1><div class="regionMeta"><span class="era">c. 1353 DR</span>'+(isDM()?'<span>DM field atlas</span>':campaign.preview?'<span>Player preview</span>':'')+'</div></div>'}
 function getSelected(){return selected?journal[selected.type].find(r=>r.id===selected.id):null}
 function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={keyPlace:'Select a location on the map. Press Escape to cancel.',place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';canvas.classList.toggle('drawing',!!action)}
 function renderPanel(){
@@ -124,7 +125,7 @@ function renderPanel(){
     (campaign.preview?'<p class="hint">Previewing the map available to a player.</p>':toolBtn('newRoute','route','Trace a route',true)+toolBtn('newMarker','pin','Add a marker'))+'</div></section>'+layerSection();
  }
  else if(screen==='journal'){
-   let html=editHead('Field journal',isDM()?'Create custom markers, routes, and notes.':'Read the party’s entries and edit your own.');
+   let html=editHead('Field Journal',isDM()?'Create custom markers, routes, and notes.':'Read the party’s entries and edit your own.');
    for(const [type,title,icon,act] of [['markers','Markers','pin','newMarker'],['routes','Routes','route','newRoute'],['notes','Notes','book','newNote']]){
      html+='<section class="section"><h3>'+title+'</h3>';
      if(!journal[type].length)html+='<p class="hint empty">No saved '+type+' yet.</p>';
@@ -139,7 +140,7 @@ function renderPanel(){
  else if(screen==='note'){
    panel.innerHTML=editHead(draft.id?'Edit note':'Write a note','Saved in your field journal.')+'<form class="editor"><label>Title<input id="itemName" required maxlength="150" value="'+esc(draft.name)+'"></label><label>Journal note<textarea id="annotation" maxlength="15000">'+esc(draft.note)+'</textarea></label><label>Reference link<input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" value="'+esc(draft.url)+'"></label><div class="btnrow"><button class="btn primary" type="submit">Save note</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
  }
- else if(screen==='marker'){panel.innerHTML=editHead(draft.id?'Edit marker':'Add a marker',draft.point?'Add a name, notes, and links.':'Choose a location on the map.')+'<form class="editor" id="markerForm"><label>Marker name<input id="itemName" required maxlength="100" placeholder="e.g. Old watchtower" value="'+esc(draft.name)+'"></label><label>Marker color<input id="markerColor" type="color" value="'+esc(draft.color||markerColor())+'"></label><label>Notes<textarea id="annotation" maxlength="10000" placeholder="Campaign notes or links…">'+esc(draft.note)+'</textarea></label><label>Reference link <span class="hint">Optional</span><input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" placeholder="www.example.com or https://…" value="'+esc(draft.url)+'"></label><div class="resultBox"><p class="sectionTitle">Location</p><div class="hint">'+(draft.point?'Position selected':'Awaiting map point')+'</div><div class="btnrow">'+iconBtn('setPosition','crosshair',draft.point?'Move marker':'Choose on map')+'</div></div><div class="btnrow"><button class="btn primary" type="submit" '+(!draft.point?'disabled':'')+'>'+ic('save')+'Save marker</button>'+iconBtn('cancel','x','Cancel')+'</div></form>'}
+ else if(screen==='marker'){panel.innerHTML=editHead(draft.id?'Edit marker':'Add a marker',draft.point?'Add a name, notes, and links.':'Choose a location on the map.')+'<form class="editor" id="markerForm"><label>Marker name<input id="itemName" required maxlength="100" placeholder="e.g. Old watchtower" value="'+esc(draft.name)+'"></label><div class="markerColorField"><span>Marker color</span><button class="btn" type="button" data-act="markerColor" aria-label="Change marker color" aria-haspopup="dialog"><span class="colorChip" style="background-color:'+markerColor(draft.color)+'"></span><span class="colorValue">'+markerColor(draft.color)+'</span></button></div><label>Notes<textarea id="annotation" maxlength="10000" placeholder="Campaign notes or links…">'+esc(draft.note)+'</textarea></label><label>Reference link <span class="hint">Optional</span><input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" placeholder="www.example.com or https://…" value="'+esc(draft.url)+'"></label><div class="resultBox"><p class="sectionTitle">Location</p><div class="hint">'+(draft.point?'Position selected':'Awaiting map point')+'</div><div class="btnrow">'+iconBtn('setPosition','crosshair',draft.point?'Move marker':'Choose on map')+'</div></div><div class="btnrow"><button class="btn primary" type="submit" '+(!draft.point?'disabled':'')+'>'+ic('save')+'Save marker</button>'+iconBtn('cancel','x','Cancel')+'</div></form>'}
  else if(screen==='route'){
    panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','','Atlas',routeInfo('traceHelp','How to trace a route',traceHelp))+
      '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+
@@ -149,7 +150,10 @@ function renderPanel(){
      ic('save')+'Save route</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
    bindRouteTips();updateStats();
  }
- else if(screen==='detail'){const item=getSelected();if(!item){setScreen('journal');return}const route=selected.type==='routes';let stats;let html=editHead(route?'Saved route':selected.type==='notes'?'Journal note':'Saved marker','', 'Field journal')+'<div class="editor"><h3 class="coverName">'+esc(item.name)+'</h3>';
+ else if(screen==='detail'){const item=getSelected();if(!item){setScreen('journal');return}const route=selected.type==='routes',note=selected.type==='notes';
+  let stats;
+  let html=editHead(note?item.name:route?'Saved route':'Saved marker','','Field Journal')+'<div class="editor">';
+  if(!note)html+='<h3 class="coverName">'+esc(item.name)+'</h3>';
   if(route){stats=estimate(item);html+='<p class="hint">'+esc(item.journey?.profile.name||oldModes[item.mode])+' · '+number(item.pace)+' mph</p>'+routeResults(stats,item)}
 
   else{if(item.note)html+='<p class="noteText">'+linkedNotes(item.note,esc)+'</p>';if(referenceURL(item.url))html+='<p><a href="'+esc(referenceURL(item.url))+'" target="_blank" rel="noopener noreferrer">'+ic('link')+' Open reference</a></p>'}
@@ -243,7 +247,6 @@ function syncDraft(){
  if(!draft)return;
  if($('itemName'))draft.name=$('itemName').value;
  if((screen==='marker'||screen==='note')&&$('annotation')){draft.note=$('annotation').value;draft.url=$('reference').value}
- if(screen==='marker'&&$('markerColor'))draft.color=$('markerColor').value;
  if(screen==='route'&&$('pace'))draft.pace=$('pace').value;
 }
 function detail(type,id,locate=false){screen='detail';selected={type,id};action=null;draft=null;if(locate&&!hiddenJournalIds.has(id))centerItem();renderPanel();invalidate(false)}
@@ -283,6 +286,16 @@ panel.addEventListener('submit',async e=>{e.preventDefault();syncDraft();if(!dra
 panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if(!btn||!world)return;const act=btn.dataset.act;
  if(mapControls.capture)mapControls.interrupted();
  if (btn.dataset.layer) {const k=btn.dataset.layer;view.layers[k]=!view.layers[k];refreshLayers();return}
+ if(act==='markerColor'){
+   const color=await chooseMarkerColor(markerColor(draft.color));
+   if(color&&screen==='marker'){
+     draft.color=color;
+     btn.querySelector('.colorChip').style.backgroundColor=color;
+     btn.querySelector('.colorValue').textContent=color;
+     invalidate(false);
+   }
+   return;
+ }
  if (act==='mapKey'||act==='mapReference') {mapKey.list();return}
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
  switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);break;
@@ -341,11 +354,7 @@ document.addEventListener('keydown',e=>{
  $('itemName')?.focus({preventScroll:true});invalidate(false);
 },true);
 canvas.addEventListener('keydown',e=>{if(!view)return;const pan={ArrowUp:[0,48],ArrowDown:[0,-48],ArrowLeft:[48,0],ArrowRight:[-48,0]};if(pan[e.key])view.pan(...pan[e.key]);else if(e.key==='+'||e.key==='=')view.zoom(1.3);else if(e.key==='-')view.zoom(1/1.3);else if(e.key==='Enter')activate(view.w/2,view.h/2);else if(e.key==='Escape'){if(mapControls.capture){mapControls.cancel();return}if(action){const placing=action==='keyPlace';action=null;updatePrompt();if(placing)mapKey.list();else mobilePanel(true)}}else return;e.preventDefault();invalidate()});
-$('closeNotes').onclick=()=>$('notesDialog').close();
-$('aboutBtn').onclick=()=>{
- $('notesBody').innerHTML='<p>Map B depicts Cormyr circa 1353 DR. The illustrated base credits Adam Whitehead (2022). Elevations are inferred.</p><h3>Travel</h3><p>Trace a route at each turn. The DM manages the campaign scale and terrain in Campaign → Map setup. Saved routes use the current map settings.</p><h3>Field journal</h3><p>Markers, routes, notes, and reference links are saved to your campaign account. The DM can review and edit player entries.</p>';
- $('notesDialog').showModal();
-};
+const syncAbout=setupAbout();
 async function getAsset(name,type='json'){
  const file=await fileBlob('common/'+name);
  return type==='json'?JSON.parse(await file.text()):file.arrayBuffer();
@@ -415,6 +424,7 @@ async function refreshCampaign(){
  if(epoch!==readEpoch)return;
  const modesChanged=JSON.stringify(campaign.modes)!==JSON.stringify(next.modes);
  campaign.artwork=next.art;campaign.modes=next.modes;campaign.mapSettings=next.mapSettings;
+ syncAbout(next.mapSettings);
  if(screen==='route'&&modesChanged){
    syncDraft();
    const mode=draft.journey&&next.modes.find(m=>m.id===draft.mode);
@@ -436,6 +446,12 @@ const api={refresh:refreshCampaign,mapSetup:()=>mapControls.open(),world:()=>wor
  endCapture(){canvas.classList.remove('drawing');invalidate(false)}
 };
 const mapControls=new MapControls(api);
+$('playerSignOut').onclick=()=>{
+ show('Sign out?', '<p>Sign out of the atlas on this browser?</p><div class="btnrow"><button id="staySignedIn" class="btn">Cancel</button><button id="confirmSignOut" class="btn primary">Sign out</button></div>');
+ $('staySignedIn').onclick=()=>$('campaignDialog').close();
+ $('staySignedIn').focus();
+ run('confirmSignOut',signOut);
+};
 $('campaignBtn').onclick=()=>{mapControls.interrupted();settings(api).catch(e=>notify(e.message))};
 function gate(message){$('gate').hidden=false;document.querySelector('main').hidden=true;$('gateText').textContent=message}
 function addGateButton(title,fn){
@@ -466,7 +482,9 @@ async function boot(){
  view=new MapRenderer($('terrain'),world);
  await updateArtwork();view.compose();
  $('gate').hidden=true;document.querySelector('main').hidden=false;
- $('load').hidden=true;$('campaignBtn').hidden=false;
+ $('load').hidden=true;
+ $('campaignBtn').hidden=role!=='dm';
+ $('playerSignOut').hidden=role!=='player';
  renderPanel();sizeMap();new ResizeObserver(sizeMap).observe(vp);
  // Refresh shared records on return to the atlas and between turns at the table.
  let checking=false;
