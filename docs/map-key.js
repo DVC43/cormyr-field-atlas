@@ -1,4 +1,4 @@
-import {groups,entriesFor,entryList,editEntries,bindEntryEditors,readEntries,photo,loadImages,EntryDetails} from './place-entries.js?v=58d8c01012f9';
+import {groups,entriesFor,entryList,editEntries,bindEntryEditors,readEntries,photo,loadImages,EntryDetails} from './place-entries.js?v=c74fb1e3a9d6';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc} from './campaign-panel.js';

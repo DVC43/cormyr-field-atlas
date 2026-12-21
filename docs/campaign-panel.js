@@ -1,4 +1,4 @@
-import {landCosts,originalTerrain,terrainDefault,terrainOverrides,waterKind} from './travel.js';
+import {landCosts,originalTerrain,activeTerrainTypes,terrainDefault,terrainOverrides,waterKind} from './travel.js';
 import {uploadImage,imageTypes} from './media.js';
 import {playerRequest} from './players.js';
 import {accountLabel, playerAccount} from './usernames.js';
@@ -145,10 +145,10 @@ function travelList(api){
 }
 function editMode(prior,api){
   const mode=prior||{name:'',mph:3,medium:'land',costs:landCosts,use_paces:true};
-  const catalog=campaign.mapSettings?.terrain_types,types=catalog??originalTerrain;
+  const catalog=campaign.mapSettings?.terrain_types,types=activeTerrainTypes(catalog??originalTerrain);
   const values=catalog?terrainOverrides(mode):mode.costs;
-  const costs=types.map((type,i)=>'<label>'+escape(type.name)+'<input id="cost-'+i+'" type="number" min="1" max="10" step="any" '+
-    (catalog?'placeholder="Default · '+terrainDefault(type,waterKind(i)?'water':'land')+'×"':'required')+' value="'+escape(values[i]??'')+'"></label>').join('');
+  const costs=types.map(type=>'<label>'+escape(type.name)+'<input id="cost-'+type.kind+'" type="number" min="1" max="10" step="any" '+
+    (catalog?'placeholder="Default · '+terrainDefault(type,waterKind(type.kind)?'water':'land')+'×"':'required')+' value="'+escape(values[type.kind]??'')+'"></label>').join('');
   show(prior?'Edit travel mode':'Add travel mode','<form id="modeForm">'+field('modeName','Mode name',mode.name,60)+
     '<label>Normal travel rate (mph)<input id="modeRate" type="number" min="0.1" max="100" step="any" required value="'+mode.mph+'"></label>'+
     '<label>Travels on<select id="modeMedium"><option value="land">Land</option><option value="water">Water</option></select></label>'+
@@ -157,7 +157,7 @@ function editMode(prior,api){
     '<div class="btnrow"><button class="btn primary" type="submit">Save travel mode</button>'+(prior?btn('deleteMode','Delete travel mode'):'')+'</div></form>',()=>travelList(api));
   const medium=$('modeMedium');
   medium.value=mode.medium;
-  function showCosts(){types.forEach((_,i)=>{
+  function showCosts(){types.forEach(({kind:i})=>{
     $('cost-'+i).closest('label').hidden=(medium.value==='water')!==waterKind(i);
   })}
   medium.onchange=showCosts;showCosts();
@@ -165,11 +165,11 @@ function editMode(prior,api){
     const fields={name:$('modeName').value.trim(),mph:Number($('modeRate').value),medium:medium.value,use_paces:$('usePaces').checked};
     if(catalog){
       fields.terrain_overrides={};
-      types.forEach((_,i)=>{
+      types.forEach(({kind:i})=>{
         const input=$('cost-'+i);
         if(input.value!=='')fields.terrain_overrides[i]=input.valueAsNumber;
       });
-      fields.costs=originalTerrain.map((type,i)=>fields.terrain_overrides[i]??terrainDefault(type,fields.medium));
+      fields.costs=originalTerrain.map((type,i)=>catalog[i].deleted?1:(fields.terrain_overrides[i]??terrainDefault(type,fields.medium)));
     }else fields.costs=types.map((_,i)=>Number($('cost-'+i).value));
     if(!prior)fields.id=crypto.randomUUID();
     await change('atlas_travel_modes',fields,prior);await api.refresh();travelList(api);status('Travel mode saved.');

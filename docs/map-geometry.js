@@ -74,6 +74,7 @@ export function estimateOnMap(world,points,mode,profileMode,map){
   if(map.terrain_types){
     const overrides=profileMode?terrainOverrides(profileMode):{};
     costs=map.terrain_types.map((type,i)=>{
+      if(type.deleted)return 1;
       // Historic manual-speed routes retain their original estimates until reclassified.
       if(!profileMode&&originalTerrain[i]?.difficult===type.difficult)return legacy[i];
       return overrides[i]??terrainDefault(type,water?'water':'land');
