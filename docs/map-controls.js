@@ -1,7 +1,7 @@
 import {cartographySetup,borderForm,labelForm} from './cartography.js';
 import {riverPaths,projectPoint,pointAt,drawRivers} from './rivers.js';
 import {change,isDM} from './campaign.js';
-import {escape as esc,show,run,closeSettings,status} from './campaign-panel.js';
+import {escape as esc,show,run,closeSettings,status,settingsList} from './campaign-panel.js';
 import {terrainNames} from './travel.js';
 import {fromCanvasFraction,toCanvasFraction,canvasDistance,validPolygon} from './map-geometry.js';
 
@@ -40,11 +40,11 @@ export class MapControls {
     },'submit');
   }
   terrain(map,back){
-    const areas=map.areas.map((a,i)=>'<li>'+button('area-'+i,a.name)+' <small>'+esc(terrainNames[a.kind])+'</small></li>').join('');
-    const rivers=(map.rivers||[]).map((r,i)=>'<li>'+button('river-'+i,r.name)+' <small>'+esc(r.width_ft)+' ft</small></li>').join('');
+    const areas=settingsList(map.areas,'area',a=>a.name+' · '+terrainNames[a.kind]);
+    const rivers=settingsList(map.rivers||[],'river',r=>r.name+' · '+r.width_ft+' ft');
     show('Terrain Setup','<fieldset><legend>Terrain areas</legend><p class="hint">Undefined terrain is open land. Where areas overlap, the last area listed takes priority.</p>'+
-      '<ul class="areaList">'+areas+'</ul><div class="btnrow">'+button('addArea','Draw terrain area')+(map.areas.length?button('clearTerrain','Clear terrain areas'):'')+'</div></fieldset>'+
-      '<fieldset><legend>Rivers</legend><ul class="areaList">'+rivers+'</ul>'+(Array.isArray(map.rivers)?button('addRiver','Draw river'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back);
+      areas+'<div class="btnrow">'+button('addArea','Draw terrain area')+(map.areas.length?button('clearTerrain','Clear terrain areas'):'')+'</div></fieldset>'+
+      '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?button('addRiver','Draw river'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back);
     if($('clearTerrain'))run('clearTerrain',async()=>{
       if(confirm('Remove all drawn terrain areas?'))await this.save(map,{areas:[]});
     });
@@ -78,11 +78,11 @@ export class MapControls {
   }
   riverForm(map,river){
     const existing=(map.rivers||[]).some(r=>r.id===river.id);
-    const sites=river.crossings.map((s,i)=>'<li>'+button('site-'+i,s.type+' · '+s.delay_min+' min')+'</li>').join('');
+    const sites=settingsList(river.crossings,'site',s=>s.type+' · '+s.delay_min+' min');
     show(existing?'Edit river':'Draw river','<form id="riverForm"><label>River name<input required maxlength="100" id="riverName" value="'+esc(river.name)+'"></label>'+
       numberField('riverWidth','Bank-to-bank width (feet)',river.width_ft,.01,1000000)+
       '<p>'+river.points.length+' centerline points</p>'+
-      '<fieldset><legend>Crossings</legend><ul class="areaList">'+sites+'</ul>'+(river.points.length?button('addSite','Add crossing'):'<p>Draw the river to place a crossing.</p>')+'</fieldset>'+
+      '<fieldset><legend>Crossings</legend>'+sites+(river.points.length?button('addSite','Add crossing'):'<p>Draw the river to place a crossing.</p>')+'</fieldset>'+
       '<div class="btnrow">'+button('drawLine',river.points.length?'Redraw river':'Draw centerline')+'<button class="btn primary" type="submit" '+(river.points.length<2?'disabled':'')+'>Save river</button>'+
       (existing?button('deleteRiver','Delete river'):'')+'</div></form>',()=>this.open('terrain'));
     const read=()=>({...river,name:$('riverName').value.trim(),width_ft:Number($('riverWidth').value)});
