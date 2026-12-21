@@ -15,7 +15,7 @@
 #campaignBody .fieldrow{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
 :is(#campaignBody,#referenceContent) fieldset{border:1px solid #cbd0be;margin:1rem 0;padding:.6rem .9rem}
 #campaignStatus:not(:empty){padding:.8rem;background:#e7e9d9;color:#263b32}
-#campaignBody .btnrow,.gateCard .btnrow{display:flex;gap:.5rem;flex-wrap:wrap}
+.gateCard .btnrow{display:flex;gap:.5rem;flex-wrap:wrap}
 #campaignDialog{width:min(94vw,38rem);max-height:85dvh;overflow:auto}
 #atlasSignOut{margin-left:auto}#aboutBtn{margin-left:.3rem}
 @media(max-width:690px){.mast{gap:.25rem}#atlasSignOut{padding:.5rem}#aboutBtn{margin-left:0}}
@@ -51,9 +51,10 @@
 
 #mapEditToolbar{position:absolute;z-index:6;left:50%;bottom:3.8rem;transform:translateX(-50%);display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;width:max-content;max-width:92%;padding:.5rem .7rem;background:var(--paper);border:1px solid var(--line);border-radius:.4rem;box-shadow:0 2px 6px #0002}
 #mapEditToolbar[hidden]{display:none}
-dialog .settingsList{display:grid;gap:.625rem;list-style:none;padding:0;margin:.75rem 0 1.25rem}
+dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625rem;list-style:none;padding:0;margin:.75rem 0 1.25rem}
 #campaignBody fieldset{min-inline-size:0}
-.settingsList .btn{width:100%;justify-content:flex-start;text-align:left;overflow-wrap:anywhere}
+.settingsList li,.settingsList .btn{max-width:100%}
+.settingsList .btn{text-align:left;overflow-wrap:anywhere}
 
 .routeHelpLine{position:relative;display:flex;align-items:center;gap:4px}
 .editHead .routeHelpLine{margin:13px 0 7px}
@@ -106,8 +107,10 @@ dialog .settingsList{display:grid;gap:.625rem;list-style:none;padding:0;margin:.
 .regionTitle{display:flex;align-items:center;gap:.65rem;margin-bottom:.5rem}
 .regionTitle h1{margin:0}
 .regionTitle img{display:block;flex:none;object-fit:contain}
-dialog .btnrow,#campaignBody .btnrow{display:flex;align-items:center;flex-wrap:nowrap;gap:.5rem;max-width:100%;min-width:0;overflow-x:auto;padding:.2rem .1rem .4rem}
+dialog .btnrow{display:flex;align-items:center;flex-wrap:nowrap;gap:.5rem;max-width:100%;min-width:0;overflow-x:auto;padding:.2rem .1rem .4rem}
 dialog .btnrow>.btn{flex:0 0 auto;white-space:nowrap}
+#campaignBody .btnrow{flex-wrap:wrap;overflow:visible}
+#campaignBody .btnrow>.btn{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 
 @font-face{font-family:"Atlas Lettering";src:url("./assets/cormorant-garamond-latin-600-italic.woff2") format("woff2");font-weight:600;font-style:italic;font-display:swap}
 .cartographyLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
