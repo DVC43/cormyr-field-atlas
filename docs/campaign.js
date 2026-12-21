@@ -100,7 +100,7 @@ export async function loadRecords(){
 export async function importPlate(fileList,report){
   const files=[...fileList].map(file=>({file,path:file.webkitRelativePath.split('/').slice(1).join('/')}));
   if(!files.some(f=>f.path==='common/catalog.json'))throw new Error('Choose the extracted folder containing common/catalog.json.');
-  const names=new Set(['catalog.json','geography.json','model.json','elevation.bin','biomes.bin','landforms.bin','artwork.webp','terrain-detail.svg','contours.png'].map(name=>'common/'+name));
+  const names=new Set(['catalog.json','model.json','artwork.webp','terrain-detail.svg'].map(name=>'common/'+name));
   const assets=files.filter(({path})=>names.has(path));
   // Put the catalog last so the initial map becomes available after every dependency exists.
   assets.sort((a,b)=>Number(a.path==='common/catalog.json')-Number(b.path==='common/catalog.json'));

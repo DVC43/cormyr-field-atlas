@@ -5,8 +5,7 @@ export class MapRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.world = world;
-    this.images = {};
-    this.layers = {contour: false};
+    this.layers = {};
     this.overlays = [];
     this.minZoom=.52;this.maxZoom=14;
     this.cam = {x: world.w / 2, y: world.h / 2, zoom: 1};
@@ -28,9 +27,6 @@ export class MapRenderer {
       ctx.globalAlpha = art.opacity;
       ctx.drawImage(art.image, art.x*width/100, art.y*height/100, art.width*width/100, art.height*height/100);
       ctx.restore();
-    }
-    if (this.layers.contour && this.useGrid && this.images.contour) {
-      ctx.drawImage(this.images.contour,0,0,width,height);
     }
   }
 

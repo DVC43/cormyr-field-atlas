@@ -43,12 +43,46 @@ export function itinerary(workMiles,dayMiles,hourMiles,extraHours){
   const days=Math.max(workMiles>0?1:0,fullDays+(lastHours>0?1:0));
   return {fullDays,lastHours,lastSaves:Math.max(0,lastHours-8),days};
 }
-export function sampleCost(mode,biome,form,road,trail,river){
-  const wet=biome===6||biome===7;
-  if(mode.medium==='water')return wet||river?mode.costs[biome===7?7:6]:null;
-  if(road)return mode.costs[10];
-  if(trail)return mode.costs[11];
-  if(wet&&!(biome===6&&river))return null;
-  const cover=mode.costs[biome]??1;
-  return [4,5,8].includes(form)?Math.max(cover,mode.costs[form]):cover;
+
+// Walk the itinerary in order. Waiting consumes the day's time budget; only
+// hours spent moving count toward a traveler's Constitution saves.
+export function crossingItinerary(workMiles,rate,extra,events){
+  const budget=8+extra,capacity=rate.day+rate.hour*extra,checks=[];
+  let fullDays=0,elapsed=0,moving=0;
+  const rounded=h=>Math.floor((Math.floor(h*60+1e-8)+29)/60);
+  function record(first,count,saves){
+    if(!saves||!count)return;
+    const last=checks.at(-1);
+    if(last&&last.last===first-1&&last.saves===saves)last.last+=count;
+    else checks.push({first,last:first+count-1,saves});
+  }
+  function advance(amount,waiting){
+    while(amount>1e-10){
+      if(!elapsed){
+        const perDay=waiting?budget:capacity,whole=Math.floor(amount/perDay);
+        if(whole){
+          if(!waiting)record(fullDays+1,whole,extra);
+          fullDays+=whole;amount-=whole*perDay;continue;
+        }
+      }
+      const speed=waiting?1:moving<8-1e-10?rate.day/8:rate.hour;
+      const available=Math.min(budget-elapsed,!waiting&&moving<8-1e-10?8-moving:Infinity);
+      const used=Math.min(available,amount/speed);
+      elapsed+=used;if(!waiting)moving+=used;
+      amount-=used*speed;
+      if(elapsed>=budget-1e-10){
+        record(fullDays+1,1,Math.max(0,rounded(moving)-8));fullDays++;elapsed=0;moving=0;
+      }
+    }
+  }
+  let done=0;
+  for(const event of events){
+    if(!event.minutes)continue;
+    const target=Math.min(workMiles,Math.max(done,event.workMiles));
+    advance(target-done,false);advance(event.minutes/60,true);done=target;
+  }
+  advance(workMiles-done,false);
+  record(fullDays+1,1,Math.max(0,rounded(moving)-8));
+  const days=fullDays+Number(elapsed>1e-10),lastHours=rounded(elapsed);
+  return {days,fullDays:fullDays+Number(lastHours===budget),lastHours:lastHours===budget?0:lastHours,checks};
 }
