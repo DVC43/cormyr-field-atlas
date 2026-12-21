@@ -1,3 +1,4 @@
+import {riverPaths,projectPoint,pointAt,drawRivers} from './rivers.js';
 import {change,isDM} from './campaign.js';
 import {escape as esc,show,run,settings,status} from './campaign-panel.js';
 import {terrainNames} from './travel.js';
@@ -22,18 +23,19 @@ export class MapControls {
     }
     const bounds=numberField('minZoom','Minimum zoom (× fit)',map.min_zoom,.05,100)+numberField('maxZoom','Maximum zoom (× fit)',map.max_zoom,.05,100);
     const areas=map.areas.map((area,i)=>'<li>'+button('area-'+i,area.name)+' <small>'+esc(terrainNames[area.kind])+'</small></li>').join('');
+    const rivers=(map.rivers||[]).map((r,i)=>'<li>'+button('river-'+i,r.name)+' <small>'+esc(r.width_ft)+' ft</small></li>').join('');
     show('Map setup','<p>Base layer · <strong>'+esc(art?.name||'No visible layer')+'</strong></p><p class="hint">Terrain, scale, and zoom apply to the whole campaign across artwork changes.</p>'+
       '<fieldset><legend>Distance scale</legend><p>'+(map.miles_per_unit?'Scale set.':'Set the scale before measuring a route.')+'</p>'+button('measure','Calibrate with two points')+(map.miles_per_unit?button('clearScale','Clear scale'):'')+'</fieldset>'+
       '<form id="zoomForm"><fieldset><legend>Zoom limits</legend><div class="fieldrow">'+bounds+'</div><button class="btn" type="submit">Save zoom limits</button></fieldset></form>'+
-      '<fieldset><legend>Terrain areas</legend><p class="hint">Draw an area to set its terrain. Where areas overlap, the last area listed takes priority.</p>'+
-      '<label class="inlineCheck"><input type="checkbox" id="grid" '+(map.use_grid?'checked':'')+'>Use original Map B terrain beneath drawn areas</label>'+
-      '<ul class="areaList">'+areas+'</ul>'+button('addArea','Draw terrain area')+(map.areas.length||map.use_grid?button('clearTerrain','Clear all terrain'):'')+'</fieldset>',()=>settings(this.api));
+      '<fieldset><legend>Terrain areas</legend><p class="hint">Undefined terrain is open land. Draw an area to set its terrain. Where areas overlap, the last area listed takes priority.</p>'+
+      '<ul class="areaList">'+areas+'</ul>'+button('addArea','Draw terrain area')+(map.areas.length?button('clearTerrain','Clear terrain areas'):'')+'</fieldset><fieldset><legend>Rivers</legend><ul class="areaList">'+rivers+'</ul>'+
+      (Array.isArray(map.rivers)?button('addRiver','Draw river'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',()=>settings(this.api));
     run('measure',()=>this.begin(map,'scale'));
     if($('clearScale'))run('clearScale',async()=>{
       if(confirm('Clear the campaign scale? Route distances will be unavailable until you recalibrate.'))await this.save(map,{miles_per_unit:null});
     });
     if($('clearTerrain'))run('clearTerrain',async()=>{
-      if(confirm('Remove all drawn terrain areas and turn off the original Map B grid?'))await this.save(map,{areas:[],use_grid:false});
+      if(confirm('Remove all drawn terrain areas?'))await this.save(map,{areas:[]});
     });
     run('addArea',()=>this.areaForm(map,-1));
     run('zoomForm',async()=>{
@@ -41,10 +43,8 @@ export class MapControls {
       if(max_zoom<min_zoom)throw new Error('Maximum zoom must be at least the minimum zoom.');
       await this.save(map,{min_zoom,max_zoom});
     },'submit');
-    if($('grid'))$('grid').onchange=async e=>{
-      const input=e.target;input.disabled=true;
-      try{await this.save(map,{use_grid:input.checked})}catch(err){input.checked=map.use_grid;input.disabled=false;status(err.message)}
-    };
+    if($('addRiver'))run('addRiver',()=>this.riverForm(map,{id:crypto.randomUUID(),name:'',width_ft:50,points:[],crossings:[]}));
+    (map.rivers||[]).forEach((r,i)=>run('river-'+i,()=>this.riverForm(map,r)));
     map.areas.forEach((a,i)=>run('area-'+i,()=>this.areaForm(map,i)));
   }
   async save(prior,fields){
@@ -70,6 +70,44 @@ export class MapControls {
       if(confirm('Delete the terrain area '+map.areas[index].name+'?'))await this.save(map,{areas:map.areas.filter((_,i)=>i!==index)});
     });
   }
+  riverForm(map,river){
+    const existing=(map.rivers||[]).some(r=>r.id===river.id);
+    const sites=river.crossings.map((s,i)=>'<li>'+button('site-'+i,s.type+' · '+s.delay_min+' min')+'</li>').join('');
+    show(existing?'Edit river':'Draw river','<form id="riverForm"><label>River name<input required maxlength="100" id="riverName" value="'+esc(river.name)+'"></label>'+
+      numberField('riverWidth','Bank-to-bank width (feet)',river.width_ft,.01,1000000)+
+      '<p>'+river.points.length+' centerline points</p>'+button('drawLine',river.points.length?'Redraw river':'Draw centerline')+
+      '<fieldset><legend>Crossings</legend><ul class="areaList">'+sites+'</ul>'+(river.points.length?button('addSite','Add crossing'):'<p>Draw the river to place a crossing.</p>')+'</fieldset>'+
+      '<button class="btn primary" type="submit" '+(river.points.length<2?'disabled':'')+'>Save river</button></form>'+
+      (existing?button('deleteRiver','Delete river'):''),()=>this.open());
+    const read=()=>({...river,name:$('riverName').value.trim(),width_ft:Number($('riverWidth').value)});
+    run('drawLine',()=>this.begin(map,'river',{river:read()}));
+    if($('addSite'))run('addSite',()=>this.crossingForm(map,read(),-1));
+    river.crossings.forEach((_,i)=>run('site-'+i,()=>this.crossingForm(map,read(),i)));
+    run('riverForm',async()=>{
+      const item=read();
+      if(!item.name)throw new Error('Enter a river name.');
+      const rivers=existing?map.rivers.map(r=>r.id===item.id?item:r):[...map.rivers,item];
+      await this.save(map,{rivers});
+    },'submit');
+    if(existing)run('deleteRiver',async()=>{
+      if(confirm('Delete '+river.name+' and its crossings?'))await this.save(map,{rivers:map.rivers.filter(r=>r.id!==river.id)});
+    });
+  }
+  crossingForm(map,river,index,site=river.crossings[index]||{type:'bridge',delay_min:0,position:null}){
+    const choices=['bridge','ford','ferry'].map(t=>'<option '+(t===site.type?'selected':'')+'>'+t+'</option>').join('');
+    show(index<0?'New crossing':'Edit crossing','<form id="siteForm"><label>Crossing type<select id="siteType">'+choices+'</select></label>'+
+      numberField('siteDelay','Delay per crossing (minutes)',site.delay_min,0,10080)+
+      button('locateSite',site.position===null?'Place on river':'Move on river')+
+      '<button class="btn primary" type="submit" '+(site.position===null?'disabled':'')+'>Use crossing</button></form>'+
+      (index>=0?button('deleteSite','Remove crossing'):''),()=>this.riverForm(map,river));
+    const read=()=>({...site,type:$('siteType').value,delay_min:Number($('siteDelay').value)});
+    run('locateSite',()=>this.begin(map,'crossing',{river,index,site:read()}));
+    run('siteForm',()=>{
+      const crossings=river.crossings.slice();crossings[index<0?crossings.length:index]=read();
+      this.riverForm(map,{...river,crossings});
+    },'submit');
+    if(index>=0)run('deleteSite',()=>this.riverForm(map,{...river,crossings:river.crossings.filter((_,i)=>i!==index)}));
+  }
   begin(map,type,fields={}){
     this.capture={map,type,fields,points:[]};
     $('campaignDialog').close();this.api.startCapture();this.toolbar();
@@ -77,18 +115,32 @@ export class MapControls {
   toolbar(){
     const el=$('mapEditToolbar'),c=this.capture;el.hidden=!c;
     if(!c){el.replaceChildren();return}
-    el.innerHTML='<span>'+(c.type==='scale'?'Scale · select two landmarks':'Boundary · select corners')+' ('+c.points.length+')</span>'+
-      button('undoCorner','Undo')+button('finishShape',c.type==='scale'?'Enter distance':'Use boundary')+button('cancelShape','Cancel');
+    const labels={scale:['Scale · select two landmarks','Enter distance',2],area:['Boundary · select corners','Use boundary',3],river:['River · select bends','Use centerline',2],crossing:['Crossing · select a point on the river','Use location',1]};
+    const [prompt,finish,minimum]=labels[c.type];
+    el.innerHTML='<span>'+prompt+' ('+c.points.length+')</span>'+
+      button('undoCorner','Undo')+button('finishShape',finish)+button('cancelShape','Cancel');
     $('undoCorner').disabled=!c.points.length;
-    $('finishShape').disabled=c.type==='scale'?c.points.length!==2:c.points.length<3;
+    $('finishShape').disabled=c.points.length<minimum;
     $('undoCorner').onclick=()=>{c.points.pop();this.toolbar();this.api.redraw()};
     $('cancelShape').onclick=()=>this.cancel();
     $('finishShape').onclick=()=>this.finish();
   }
-  cancel(){this.capture=null;this.toolbar();this.api.endCapture();this.open()}
+  cancel(){
+    const {map,type,fields}=this.capture;this.interrupted();
+    if(type==='river')this.riverForm(map,fields.river);
+    else if(type==='crossing')this.crossingForm(map,fields.river,fields.index,fields.site);
+    else this.open();
+  }
   add(point){
     const c=this.capture,p=toCanvasFraction(point,this.api.world());
     if(p.some(v=>v<0||v>1)){this.api.notify('Select a point on the map.');return}
+    if(c.type==='crossing'){
+      const path=riverPaths({...c.map,rivers:[c.fields.river]},this.api.world())[0],hit=projectPoint(path,point);
+      if(hit.distance>Math.max(path.radius,12/this.api.scale())){this.api.notify('Select the highlighted river.');return}
+      c.fields.position=hit.station/path.length;c.points=[toCanvasFraction(hit.point,this.api.world())];
+      this.toolbar();this.api.redraw();return;
+    }
+    if(c.type==='river'&&c.points.some(q=>q[0]===p[0]&&q[1]===p[1])){this.api.notify('Choose a different bend.');return}
     if(c.points.length===(c.type==='scale'?2:128)){this.api.notify('Finish the selection or undo a point.');return}
     c.points.push(p);this.toolbar();this.api.redraw();
   }
@@ -98,6 +150,16 @@ export class MapControls {
     const distance=type==='scale'?canvasDistance(points[0],points[1],this.api.world()):0;
     if(type==='scale'&&distance<1e-7){this.api.notify('Choose two different points.');return}
     this.capture=null;this.toolbar();this.api.endCapture();
+    if(type==='river'){
+      const river=fields.river,updated={...river,points};
+      if(river.crossings.length){
+        const [oldPath,newPath]=riverPaths({...map,rivers:[river,updated]},this.api.world());
+        updated.crossings=river.crossings.map(s=>({...s,position:projectPoint(newPath,pointAt(oldPath,s.position*oldPath.length)).station/newPath.length}));
+        this.api.notify('Check crossing positions on the redrawn river before saving.');
+      }
+      this.riverForm(map,updated);return;
+    }
+    if(type==='crossing'){this.crossingForm(map,fields.river,fields.index,{...fields.site,position:fields.position});return}
     if(type==='area'){this.areaForm(map,fields.index,points,fields.name,fields.kind);return}
     show('Calibrate distance','<form id="scaleForm">'+numberField('knownMiles','Distance between the two landmarks (miles)','',.000001,100000000)+
       '<button class="btn primary" type="submit">Save scale</button></form>',()=>this.open());
@@ -117,6 +179,9 @@ export class MapControls {
       ctx.strokeStyle=active?'#a44011':'#276441';ctx.lineWidth=active?3:2;ctx.stroke();
       if(active)for(const p of pixels){ctx.beginPath();ctx.arc(...p,4,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.stroke()}
     };
+    const rivers=(c.map.rivers||[]).filter(r=>r.id!==c.fields.river?.id);
+    if(c.type==='crossing')rivers.push(c.fields.river);
+    drawRivers(ctx,view,riverPaths({...c.map,rivers},view.world),c.fields.river?.id);
     ctx.save();if(c.type==='area')for(const area of c.map.areas)shape(area.points,true,false);
     shape(c.points,c.type==='area'&&c.points.length>=3,true);ctx.restore();
   }
