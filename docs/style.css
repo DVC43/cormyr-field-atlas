@@ -84,3 +84,22 @@
 .journalMapRow .savedRow{flex:1;min-width:0;width:auto;border:0}
 .journalVisibility{display:inline-flex;align-items:center;gap:5px;min-height:36px;flex:none;cursor:pointer;color:var(--green);font:600 12px/1.2 var(--sans)}
 .journalVisibility input{margin:0;accent-color:var(--green)}
+
+.symbolLocations summary,.entryEditor summary{cursor:pointer;font-weight:600;padding:.5rem 0}
+#referenceContent .keyItem>div{flex:1;min-width:0}
+.symbolLocations ul,.offerList{list-style:none;padding:0}
+.symbolLocations li{display:flex;align-items:center;gap:.6rem;justify-content:space-between;border-top:1px solid var(--line);padding:.35rem 0}
+.symbolLocations .backbtn{text-align:start;overflow-wrap:anywhere}
+.symbolLocations .btn{flex:none}
+.entryEditor{margin:.4rem 0;border-top:1px solid var(--line)}
+.entryFields{padding:.3rem .2rem .75rem}.entryFields>label{display:block;margin:.5rem 0}
+.entryFields h4,.offerList p{margin:.4rem 0}
+.offerEditors fieldset{min-width:0;margin:.5rem 0;padding:.6rem}
+.offerList li{padding:.5rem 0;border-bottom:1px solid var(--line)}
+.offerList small{display:block}
+.photoButton{padding:0;cursor:zoom-in;max-width:100%;display:block}
+#entryBody .keyPhoto{display:block;max-width:100%;max-height:48vh;object-fit:contain}
+#photoDialog{width:min(95vw,70rem);max-height:94dvh}
+#photoTitle,#entryTitle{overflow-wrap:anywhere}
+#photoFrame{overflow:auto;height:60dvh;margin-top:.7rem;background:#e6e6d8;overscroll-behavior:contain}
+#enlargedImage{display:block;margin-inline:auto;max-width:none;height:auto;user-select:none}
