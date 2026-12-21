@@ -116,7 +116,12 @@ function editHead(title,text,back='Atlas',info=''){
  return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+back+'</button>'+
    (info?'<div class="routeHelpLine">'+heading+info+'</div>':heading)+(text?'<p class="hint">'+esc(text)+'</p>':'')+'</div>';
 }
-function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><div class="regionTitle"><h1>Cormyr</h1><img src="./assets/cormyr-crest.webp" alt="Crest of Cormyr" width="54" height="51"></div><div class="regionMeta"><span class="era">c. 1353 DR</span>'+(campaign.preview?'<span>Player preview</span>':'')+'</div></div>'}
+function regionHead(){
+ const meta='<div class="regionMeta"><span class="era">c. 1353 DR</span>'+(campaign.preview?'<span>Player preview</span>':'')+'</div>';
+ return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p>'+
+   '<div class="regionTitle"><div><h1>Cormyr</h1>'+meta+'</div>'+
+   '<img src="./assets/cormyr-crest.webp?v=76f558b7b5be" alt="Crest of Cormyr" width="74" height="74"></div></div>';
+}
 function getSelected(){return selected?journal[selected.type].find(r=>r.id===selected.id):null}
 function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={follow:followStart===null?'Select the boarding point on the river.':'Select the landing point on the same river.',keyPlace:'Select a location on the map. Press Escape to cancel.',place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';canvas.classList.toggle('drawing',!!action)}
 function renderPanel(){
