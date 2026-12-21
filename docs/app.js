@@ -3,7 +3,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary} from './travel.js';
 import {referenceURL, linkedNotes} from './links.js';
-import {MapKey} from './map-key.js';
+import {MapKey} from './map-key.js?v=d8767a784ff6';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';

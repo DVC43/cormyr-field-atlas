@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
 <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=adeefb59f7a1">
+<link rel="stylesheet" href="./style.css?v=5eae7930cb13">
 </head>
 <body>
 <header class="mast">
@@ -54,11 +54,20 @@
     <div class="btnrow"><button class="btn primary" type="submit">Save color</button><button type="button" id="cancelColor" class="btn">Cancel</button></div>
   </form>
 </dialog>
-<dialog id="referenceDialog" class="mapReference"><div class="dialogHead"><div><button id="keyBack" type="button" class="backbtn" hidden>← Back</button><h2 id="keyTitle">Map Key</h2></div><button id="closeReference" class="iconbutton" aria-label="Close map reference">✕</button></div><div id="referenceContent"></div><p id="keyStatus" role="status" class="hint"></p></dialog>
+<dialog aria-labelledby="keyTitle" id="referenceDialog" class="mapReference"><div class="dialogHead"><div><button id="keyBack" type="button" class="backbtn" hidden>← Back</button><h2 id="keyTitle">Map Key</h2></div><button id="closeReference" class="iconbutton" aria-label="Close map reference">✕</button></div><div id="referenceContent"></div><p id="keyStatus" role="status" class="hint"></p></dialog>
+<dialog id="entryDialog" aria-labelledby="entryTitle">
+  <div class="dialogHead"><h2 id="entryTitle"></h2><button class="iconbutton" type="button" id="entryClose" aria-label="Close entry">✕</button></div>
+  <div id="entryBody"></div>
+</dialog>
+<dialog id="photoDialog" aria-labelledby="photoTitle">
+  <div class="dialogHead"><h2 id="photoTitle"></h2><button class="iconbutton" type="button" id="photoClose" aria-label="Close enlarged image">✕</button></div>
+  <div class="btnrow"><button class="btn" type="button" id="photoOut">Zoom out</button><button class="btn" type="button" id="photoIn">Zoom in</button><button class="btn" type="button" id="photoFit">Fit image</button></div>
+  <div id="photoFrame" tabindex="0" role="region" aria-label="Image. Scroll or drag to pan when zoomed."><img id="enlargedImage" alt="" draggable="false"></div>
+</dialog>
 <dialog id="campaignDialog" aria-labelledby="campaignTitle"><div class="dialogHead"><div><button class="backbtn" id="campaignBack" hidden type="button">← Back</button><h2 id="campaignTitle">Campaign</h2></div><button class="iconbutton" id="closeCampaign" aria-label="Close campaign settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
 {"imports":{"./config.js":"./config.js?v=cf51181"}}
 </script>
-<script type="module" src="./app.js?v=342932bb8cad"></script>
+<script type="module" src="./app.js?v=b7ec5acfb346"></script>
 </body></html>
