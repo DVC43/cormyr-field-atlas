@@ -26,6 +26,7 @@ In **Trace a route**, click the map to set points. Press **Esc** to finish traci
 
 **Campaign → Map setup** shows the base layer and controls distance scale and zoom. **Campaign → Terrain Setup** manages terrain areas and rivers for the entire atlas. Replacing, moving, hiding, or resizing artwork preserves the campaign setup.
 
+- **Terrain types.** Open **Terrain Setup → Manage terrain types** to add a land type, rename a type, or mark land difficult. The area picker shows ordinary (1×), difficult (2×), or water next to each name. In **Travel settings**, leave a cost blank to inherit the type default or enter a number to override it for that mode. Existing costs that differ from the original defaults are preserved as overrides.
 - **Terrain areas.** Choose **Draw terrain area**, name it, choose a terrain type, then click around its boundary and save. Click an area’s name to edit, redraw, or delete it. Where areas overlap, the last area listed takes priority. **Clear terrain areas** returns the areas to open land.
 - **Rivers.** Choose **Draw river**, enter its name and bank-to-bank width in feet, then draw its centerline through the bends. Use **Add crossing** to place a bridge, ford, or ferry on the river and enter its delay in minutes. Choose **Use crossing**, then **Save river**. Click a river’s name to edit or delete it. When redrawing, check the crossing positions before saving.
 - **River routes.** With a water travel mode, select a river and choose **Follow river**, then click the boarding and landing points in either order. The route includes the bends between them. On land, draw from one bank to the other through a marked crossing square. A straight leg picks up the bridge, ford, or ferry delay even when neither waypoint sits on the crossing. Waiting uses part of the travel day. Only time spent traveling counts toward forced-march saves. An unmarked crossing flags a DM ruling and leaves its delay out of the estimate. Saved routes keep their waypoints and use the current river geometry and delays.
@@ -40,7 +41,7 @@ Markers, borders, and map labels share the preset swatches, custom hex field, **
 2. The viewer reads the campaign API URL and its browser publishable key from `docs/config.js`. Update both values when moving to another Supabase deployment.
 3. Set the Supabase Auth site URL and allowed redirect URL to the full Pages URL, including the repository path and trailing slash. Player account management uses the private NAS account service.
 
-Install the campaign-management upgrade followed by the Map Key, Travel Settings, Map Controls, Key Reference, and Session Tools upgrades on the NAS before publishing this viewer. Install River Travel after Map Controls, followed by Cartography Setup. The private Map Key package includes the current map preparation tool and setup guide.
+Install the campaign-management upgrade followed by the Map Key, Travel Settings, Map Controls, Key Reference, and Session Tools upgrades on the NAS before publishing this viewer. Install River Travel after Map Controls, followed by Cartography Setup and Terrain Types. The private Map Key package includes the current map preparation tool and setup guide.
 
 For a fresh installation, import the original plate and create the DM membership and Auth account before applying the upgrade.
 

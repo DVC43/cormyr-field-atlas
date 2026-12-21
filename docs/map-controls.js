@@ -2,7 +2,7 @@ import {cartographySetup,borderForm,labelForm} from './cartography.js';
 import {riverPaths,projectPoint,pointAt,drawRivers} from './rivers.js';
 import {change,isDM} from './campaign.js';
 import {escape as esc,show,run,closeSettings,status,settingsList} from './campaign-panel.js';
-import {terrainNames} from './travel.js';
+import {originalTerrain,terrainLabel,waterKind} from './travel.js';
 import {fromCanvasFraction,toCanvasFraction,canvasDistance,validPolygon} from './map-geometry.js';
 
 const $=id=>document.getElementById(id);
@@ -40,28 +40,54 @@ export class MapControls {
     },'submit');
   }
   terrain(map,back){
-    const areas=settingsList(map.areas,'area',a=>a.name+' · '+terrainNames[a.kind]);
+    const types=map.terrain_types??originalTerrain;
+    const areas=settingsList(map.areas,'area',a=>a.name+' · '+types[a.kind].name);
     const rivers=settingsList(map.rivers||[],'river',r=>r.name+' · '+r.width_ft+' ft');
-    show('Terrain Setup','<fieldset><legend>Terrain areas</legend><p class="hint">Undefined terrain is open land. Where areas overlap, the last area listed takes priority.</p>'+
+    const catalog=map.terrain_types?button('manageTypes','Manage terrain types'):'<p class="hint">Install the Terrain Types update on the NAS to manage your own types.</p>';
+    show('Terrain Setup',catalog+'<fieldset><legend>Terrain areas</legend><p class="hint">Unpainted areas use '+esc(types[0].name)+'. Where areas overlap, the last area listed takes priority.</p>'+
       areas+'<div class="btnrow">'+button('addArea','Draw terrain area')+(map.areas.length?button('clearTerrain','Clear terrain areas'):'')+'</div></fieldset>'+
       '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?button('addRiver','Draw river'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back);
     if($('clearTerrain'))run('clearTerrain',async()=>{
       if(confirm('Remove all drawn terrain areas?'))await this.save(map,{areas:[]});
     });
     run('addArea',()=>this.areaForm(map,-1));
+    if($('manageTypes'))run('manageTypes',()=>this.typeList(map));
     if($('addRiver'))run('addRiver',()=>this.riverForm(map,{id:crypto.randomUUID(),name:'',width_ft:50,points:[],crossings:[]}));
     (map.rivers||[]).forEach((r,i)=>run('river-'+i,()=>this.riverForm(map,r)));
     map.areas.forEach((a,i)=>run('area-'+i,()=>this.areaForm(map,i)));
   }
-  async save(prior,fields){
+  typeList(map){
+    show('Terrain types',settingsList(map.terrain_types,'type',terrainLabel)+button('addType','Add terrain type'),()=>this.open('terrain'));
+    $('addType').disabled=map.terrain_types.length>=128;
+    run('addType',()=>this.typeForm(map,map.terrain_types.length));
+    map.terrain_types.forEach((_,i)=>run('type-'+i,()=>this.typeForm(map,i)));
+  }
+  typeForm(map,i){
+    const prior=map.terrain_types[i],type=prior??{name:'',difficult:false};
+    const difficulty=waterKind(i)?'<p class="hint">Water terrain uses water travel mode costs.</p>':
+      '<label class="inlineCheck"><input type="checkbox" id="difficult" '+(type.difficult?'checked':'')+'>Difficult terrain (2× land travel)</label>'+
+      '<p class="hint">Ordinary terrain costs 1×. A travel mode can override either default.</p>';
+    show(prior?'Edit terrain type':'Add terrain type','<form id="typeForm"><label>Terrain name<input id="typeName" required maxlength="60" value="'+esc(type.name)+'"></label>'+
+      difficulty+(i===0?'<p class="hint">This is the terrain for all unpainted ground.</p>':'')+
+      '<div class="btnrow"><button type="submit" class="btn primary">Save terrain type</button></div></form>',()=>this.typeList(map));
+    run('typeForm',async()=>{
+      const name=$('typeName').value.trim();
+      if(!name)throw new Error('Enter a terrain name.');
+      if(map.terrain_types.some((t,j)=>j!==i&&t.name.toLowerCase()===name.toLowerCase()))throw new Error('Choose a unique terrain name.');
+      const terrain_types=map.terrain_types.slice();
+      terrain_types[i]={name,difficult:$('difficult')?.checked??false};
+      await this.save(map,{terrain_types},()=>this.typeList(this.api.current().map));
+    },'submit');
+  }
+  async save(prior,fields,reopen=()=>this.open(this.section)){
     const now=this.api.current();
     if(now.map?.version!==prior.version)
       throw new Error('The campaign map settings changed. Reopen the settings and try again.');
     await change('atlas_map_profiles',fields,prior);
-    await this.api.refresh();this.open(this.section);status('Settings saved.');
+    await this.api.refresh();reopen();status('Settings saved.');
   }
   areaForm(map,index,points=map.areas[index]?.points||[],name=map.areas[index]?.name||'',kind=map.areas[index]?.kind??1){
-    const options=terrainNames.map((t,i)=>'<option value="'+i+'" '+(i===kind?'selected':'')+'>'+esc(t)+'</option>').join('');
+    const options=(map.terrain_types??originalTerrain).map((t,i)=>'<option value="'+i+'" '+(i===kind?'selected':'')+'>'+esc(terrainLabel(t,i))+'</option>').join('');
     show(index<0?'New terrain area':'Edit terrain area','<form id="areaForm"><label>Area name<input id="areaName" maxlength="100" required value="'+esc(name)+'"></label>'+
       '<label>Terrain<select id="areaKind">'+options+'</select></label><p>'+points.length+' boundary points</p><div class="btnrow">'+button('outline',points.length?'Redraw boundary':'Draw boundary')+
       '<button class="btn primary" type="submit" '+(points.length<3?'disabled':'')+'>Save area</button>'+(index>=0?button('removeArea','Delete area'):'')+'</div></form>',()=>this.open('terrain'));

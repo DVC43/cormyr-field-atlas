@@ -1,4 +1,5 @@
 import {pathMeasure,riverPaths,scanRivers} from './rivers.js';
+import {originalTerrain,terrainDefault,terrainOverrides,waterKind} from './travel.js';
 // All terrain polygons use fractions of the fixed campaign canvas width and height.
 export function inArea([x,y],vertices){
   let inside=false;
@@ -69,14 +70,23 @@ export function estimateOnMap(world,points,mode,profileMode,map){
   const {channels,events}=scanRivers(route,riverPaths(map,world),factor,water);
   const boundary={kind:0,points:[[0,0],[1,0],[1,1],[0,1]]};
   const regions=[boundary,...map.areas],legacy=[1,1.35,1.28,1.8,1.18,1.65,1.3,1,1.8,1.45,1,1];
+  let costs=profileMode?.costs??legacy;
+  if(map.terrain_types){
+    const overrides=profileMode?terrainOverrides(profileMode):{};
+    costs=map.terrain_types.map((type,i)=>{
+      // Historic manual-speed routes retain their original estimates until reclassified.
+      if(!profileMode&&originalTerrain[i]?.difficult===type.difficult)return legacy[i];
+      return overrides[i]??terrainDefault(type,water?'water':'land');
+    });
+  }
   let unmatched=0,outside=0,extraMiles=0,nextEvent=0;
   for(const [i,edge] of route.edges.entries()){
     const a=toCanvasFraction(edge.a,world),b=toCanvasFraction(edge.b,world);
     for(const leg of terrainLeg(a,b,regions,channels[i])){
       const start=edge.start+leg.left*edge.size,end=edge.start+leg.right*edge.size,miles=(end-start)*factor;
-      const kind=leg.inRiver?(water?6:([6,7].includes(leg.kind)?0:leg.kind)):leg.kind;
-      const matches=water===(kind===6||kind===7);
-      const cost=matches?(profileMode?.costs[kind]??legacy[kind]):1;
+      const kind=leg.inRiver?(water?6:(waterKind(leg.kind)?0:leg.kind)):leg.kind;
+      const matches=water===waterKind(kind);
+      const cost=matches?costs[kind]:1;
       while(nextEvent<events.length&&events[nextEvent].at<=end+1e-9){
         const event=events[nextEvent++];
         event.workMiles=start*factor+extraMiles+Math.max(0,event.at-start)*factor*cost;

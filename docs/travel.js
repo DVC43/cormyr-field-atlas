@@ -1,5 +1,18 @@
 export const terrainNames=['Open lowland','Woodland','Moorland','Marsh','Foothills','Mountain','Fresh water','Inland sea','Escarpment','Desert','Road','Trail'];
 export const landCosts=[1,2,1,2,1,2,1,1,2,1,1,1];
+export const originalTerrain=terrainNames.map((name,i)=>({name,difficult:landCosts[i]===2}));
+export const waterKind=i=>i===6||i===7;
+export const terrainDefault=(type,medium)=>type.difficult&&medium==='land'?2:1;
+export const terrainLabel=(type,i)=>type.name+' · '+(waterKind(i)?'Water':type.difficult?'Difficult · 2×':'Ordinary · 1×');
+export function terrainOverrides(mode){
+  // Older modes only have the twelve numeric costs. Keep deviations from the
+  // original defaults. An explicit override may also pin a value equal to a default.
+  const result={...mode.terrain_overrides};
+  mode.costs.forEach((cost,i)=>{
+    if(cost!==terrainDefault(originalTerrain[i],mode.medium)||Object.hasOwn(result,i))result[i]=cost;
+  });
+  return result;
+}
 export const oldModes={walk:'On foot',ride:'Horseback',boat:'Boat'};
 export const paces={
   slow:{name:'Slow',hourly:2,daily:18,effect:'The party can use stealth.'},
@@ -12,7 +25,15 @@ export function copyMode(mode){
       !['land','water'].includes(mode.medium)||typeof mode.use_paces!=='boolean'||!Number.isFinite(mode.mph)||mode.mph<0.1||mode.mph>100||
       !Array.isArray(costs)||costs.length!==terrainNames.length||!costs.every(c=>Number.isFinite(c)&&c>=1&&c<=10))
     throw new Error('Invalid travel mode. Reopen the campaign travel settings.');
-  return {id:mode.id,name:mode.name,mph:mode.mph,medium:mode.medium,use_paces:mode.use_paces,costs:[...costs]};
+  const profile={id:mode.id,name:mode.name,mph:mode.mph,medium:mode.medium,use_paces:mode.use_paces,costs:[...costs]};
+  if(mode.terrain_overrides!=null){
+    const entries=Object.entries(mode.terrain_overrides);
+    if(typeof mode.terrain_overrides!=='object'||Array.isArray(mode.terrain_overrides)||
+       entries.some(([k,v])=>!/^(0|[1-9][0-9]{0,2})$/.test(k)||Number(k)>=128||!Number.isFinite(v)||v<1||v>10))
+      throw new Error('Invalid terrain override. Reopen the campaign travel settings.');
+    profile.terrain_overrides={...mode.terrain_overrides};
+  }
+  return profile;
 }
 export function journey(mode,pace='normal',extra=0){
   const profile=copyMode(mode);
