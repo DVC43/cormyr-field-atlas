@@ -1,3 +1,4 @@
+import {shapeFields} from './path-shape.js';
 import {journey,rates,oldModes} from './travel.js';
 import {referenceURL} from './links.js';
 import {supabaseUrl, publishableKey} from './config.js';
@@ -65,12 +66,21 @@ export function journalData(kind,data,reading=false){
   const record={name:data.name.trim(),note:String(data.note||'').slice(0,kind==='notes'?15000:10000),url};
   if(kind==='markers' && point(data.point)) return {...record,point:data.point,color:markerColor(data.color)};
   if(kind==='routes'&&Array.isArray(data.points)&&data.points.length>=2&&data.points.length<=4000&&data.points.every(point)){
+    const bends={};
+    for(const [key,value] of Object.entries(data.bends||{})){
+      if(!/^(0|[1-9]\d*)$/.test(key)||Number(key)>=data.points.length-1||!point(value)){
+        if(reading)continue;
+        throw new Error('The route contains an invalid bend.');
+      }
+      bends[key]=value;
+    }
+    const shape=shapeFields(data.points,bends);
     if(data.journey){
       const saved=journey(data.journey.profile,data.journey.pace,data.journey.extra);
-      return {...record,points:data.points,journey:saved,mode:saved.profile.id,pace:rates(saved).hour};
+      return {...record,...shape,journey:saved,mode:saved.profile.id,pace:rates(saved).hour};
     }
     if(Object.hasOwn(oldModes,data.mode)&&Number(data.pace)>=0.1&&Number(data.pace)<=100)
-      return {...record,points:data.points,pace:Number(data.pace),mode:data.mode};
+      return {...record,...shape,pace:Number(data.pace),mode:data.mode};
   }
   if(kind==='notes') return record;
   throw new Error('The map coordinates or travel settings are invalid.');

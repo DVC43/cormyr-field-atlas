@@ -1,3 +1,4 @@
+import {alongSegment,segmentSteps,bendAt,shapeFields} from './path-shape.js';
 // Positions along a river are measured in campaign canvas units, independent of zoom.
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1];
 const cross=(a,b)=>a[0]*b[1]-a[1]*b[0];
@@ -5,22 +6,60 @@ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 const at=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
 export function pathMeasure(points){
-  let length=0;
-  const edges=[];
-  for(let i=1;i<points.length;i++){
-    const a=points[i-1],b=points[i],v=sub(b,a),size=Math.hypot(...v);
-    if(!size)continue;
-    edges.push({a,b,size,start:length,unit:v.map(n=>n/size)});
-    length+=size;
+  const path={length:0,edges:[]};
+  for(let i=1;i<points.length;i++)appendEdge(path,points[i-1],points[i]);
+  return path;
+}
+function appendEdge(path,a,b){
+  const v=sub(b,a),size=Math.hypot(...v);
+  if(size){
+    path.edges.push({a,b,size,start:path.length,unit:v.map(n=>n/size)});
+    path.length+=size;
   }
-  return {edges,length};
+}
+function measuredRiver(shape,world){
+  const path={length:0,edges:[],spans:[]};
+  for(let i=0;i<shape.points.length-1;i++){
+    const steps=segmentSteps(shape,i),stations=[path.length];
+    let a=shape.points[i].map((v,k)=>v*(k?world.h:world.w));
+    for(let j=1;j<=steps;j++){
+      const p=j===steps?shape.points[i+1]:alongSegment(shape,i,j/steps);
+      const b=[p[0]*world.w,p[1]*world.h];
+      appendEdge(path,a,b);
+      stations.push(path.length);a=b;
+    }
+    path.spans.push(stations);
+  }
+  return path;
 }
 export function riverPaths(map,world){
-  // The drawn square and the hit test share a footprint on the map.
-  // Zooming or reopening a saved route must not change which crossing it uses.
+  // The drawn square and the hit test share a footprint independent of zoom.
   const markerHalf=Math.min(world.w,world.h)/240;
-  return (map?.rivers||[]).map(river=>({...river,markerHalf,...pathMeasure(river.points.map(([x,y])=>[x*world.w,y*world.h])),
+  return (map?.rivers||[]).map(river=>({...river,markerHalf,...measuredRiver(river,world),
     radius:map.miles_per_unit?river.width_ft/(10560*map.miles_per_unit):0}));
+}
+// Remember the reach and its local curve parameter while editing. This keeps
+// a crossing attached even when another reach of a winding river is closer.
+export function attachCrossings(river,world){
+  if(!river.crossings.length)return [];
+  const {length,spans}=measuredRiver(river,world);
+  return river.crossings.map(site=>{
+    const station=site.position*length;
+    const reach=spans.findIndex(s=>s.at(-1)>=station);
+    const segment=reach<0?spans.length-1:reach,span=spans[segment];
+    const next=span.findIndex((v,i)=>i>0&&v>=station);
+    const k=next<0?span.length-1:next;
+    const fraction=clamp((station-span[k-1])/(span[k]-span[k-1]||1),0,1);
+    return {site,segment,t:(k-1+fraction)/(span.length-1)};
+  });
+}
+export function placeCrossings(shape,attachments,world){
+  if(!attachments.length)return [];
+  const {length,spans}=measuredRiver(shape,world);
+  return attachments.map(({site,segment,t})=>{
+    const span=spans[segment],step=t*(span.length-1),j=Math.min(Math.floor(step),span.length-2);
+    return {...site,position:length?(span[j]+(step-j)*(span[j+1]-span[j]))/length:0};
+  });
 }
 export function projectPoint(path,p){
   let best=null;
@@ -35,9 +74,29 @@ export function pointAt(path,station){
   const e=path.edges.find(e=>station<=e.start+e.size)||path.edges.at(-1);
   return at(e.a,e.b,clamp((station-e.start)/e.size,0,1));
 }
-export function followRiver(path,start,end){
-  if(end<start)return followRiver(path,end,start).reverse();
-  return [pointAt(path,start),...path.edges.filter(e=>e.start>start&&e.start<end).map(e=>e.a),pointAt(path,end)];
+export function followRiver(path,from,to,world){
+  const start=Math.min(from,to),end=Math.max(from,to);
+  const points=[pointAt(path,start)],bends={};
+  for(const [i,span] of path.spans.entries()){
+    const a=span[0],b=span.at(-1);
+    if(b<=start||a>=end)continue;
+    if(start<=a&&b<=end){
+      // Copy whole bends as editable segments. Clip partial reaches on the
+      // measured centerline so even a very narrow channel is followed exactly.
+      const bend=bendAt(path,i);
+      if(bend)bends[points.length-1]=[bend[0]*world.w,bend[1]*world.h];
+      const p=path.points[i+1];points.push([p[0]*world.w,p[1]*world.h]);
+    }else{
+      for(const station of span.slice(1,-1)){
+        if(station>start&&station<end)points.push(pointAt(path,station));
+      }
+      points.push(pointAt(path,Math.min(b,end)));
+    }
+  }
+  if(from<=to)return shapeFields(points,bends);
+  const reversed={};
+  for(const [i,bend] of Object.entries(bends))reversed[points.length-2-Number(i)]=bend;
+  return shapeFields(points.reverse(),reversed);
 }
 function merge(intervals){
   const result=[];
