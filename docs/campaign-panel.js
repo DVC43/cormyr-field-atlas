@@ -22,7 +22,8 @@ export function run(id,fn,event='click'){
     finally{buttons.forEach(b=>b.disabled=false)}
   });
 }
-$('closeCampaign').onclick=()=>$('campaignDialog').close();
+export function closeSettings(){$('campaignDialog').close()}
+$('closeCampaign').onclick=closeSettings;
 export async function signOut(){
   const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;location.reload();
 }
@@ -31,25 +32,37 @@ export function seedInput(target,report){
   const input=document.createElement('input');input.type='file';input.webkitdirectory=true;input.multiple=true;input.hidden=true;label.append(input);target.append(label);
   input.onchange=async()=>{input.disabled=true;try{await importPlate(input.files,report);location.reload()}catch(e){report(e.message);input.disabled=false;input.value=''}};
 }
-export async function settings(api){
-  const manage=isDM()?btn('artSettings','Map Layers')+btn('partySettings','Manage players')+btn('travelSettings','Travel settings')+btn('mapSetup','Map setup')+btn('terrainSetup','Terrain Setup')+btn('cartographySetup','Cartography'):'';
-  const preview=campaign.role==='dm'?btn('previewMode',campaign.preview?'Return to DM view':'Preview as player'):'';
-  show(isDM()?'Campaign settings':'Your campaign','<p>'+escape(accountLabel(campaign.user.email))+' · '+(isDM()?'Dungeon Master':campaign.preview?'Player preview':'Player')+'</p>'+
-    '<div class="campaignActions" aria-label="Campaign actions">'+manage+preview+btn('signOut','Sign out')+'</div>');
-  run('signOut',signOut);
-  if(campaign.role==='dm')run('previewMode',async()=>{sessionStorage.setItem('atlas-preview',campaign.preview?'':'1');location.reload()});
+export function setupCampaignNav(api){
+  if(campaign.role!=='dm')return;
+  $('campaignNav').hidden=false;
+  $('dmTools').hidden=!isDM();
+  const preview=$('previewMode');
+  preview.textContent=campaign.preview?'Return to DM view':'Preview as player';
+  preview.onclick=()=>{
+    sessionStorage.setItem('atlas-preview',campaign.preview?'':'1');location.reload();
+  };
   if(!isDM())return;
-  run('mapSetup',()=>api.mapSetup('map'));
-  run('terrainSetup',()=>api.mapSetup('terrain'));
-  run('cartographySetup',()=>api.mapSetup('cartography'));
-  run('travelSettings',()=>travelList(api));
-  run('artSettings',()=>artList(api));run('partySettings',()=>party(api));
+  const actions={artSettings:()=>artList(api),partySettings:()=>party(api),travelSettings:()=>travelList(api),
+    mapSetup:()=>api.mapSetup('map'),terrainSetup:()=>api.mapSetup('terrain'),cartographySetup:()=>api.mapSetup('cartography')};
+  for(const [id,open] of Object.entries(actions)){
+    $(id).onclick=async()=>{
+      api.endDrawing();
+      try{await open()}catch(err){api.notify(err.message)}
+    };
+  }
 }
 async function party(api){
-  const members=await playerRequest('manage',{},true);
+  show('Manage players','<p role="status">Loading players…</p>',closeSettings);
+  const loading=$('campaignBody').firstElementChild;
+  let members;
+  try{members=await playerRequest('manage',{},true)}catch(err){
+    if(loading.isConnected&&$('campaignDialog').open)loading.textContent=err.message;
+    return;
+  }
+  if(!loading.isConnected||!$('campaignDialog').open)return;
   show('Manage players','<form id="addPlayer"><label>Player username<input id="newName" required minlength="3" maxlength="32" autocapitalize="none" spellcheck="false"></label><button class="btn primary">Add player</button></form>'+
     '<p class="hint">New players choose their name at sign-in. They can set a password or leave it blank.</p><div class="playerList">'+
-    members.map((m,i)=>btn('player-'+i,accountLabel(m.email)+(m.protected?' · Password set':m.id?' · Name only':' · Setup needed'))).join('')+'</div>',()=>settings(api));
+    members.map((m,i)=>btn('player-'+i,accountLabel(m.email)+(m.protected?' · Password set':m.id?' · Name only':' · Setup needed'))).join('')+'</div>',closeSettings);
   run('addPlayer',async()=>{
     const name=accountLabel(playerAccount($('newName').value));
     await playerRequest('add',{name},true);await party(api);status('Player added.');
@@ -79,7 +92,7 @@ function artList(api){
       (i>0?btn('lower-'+i,'Move down'):'')+(i+1<layers.length?btn('raise-'+i,'Move up'):'')+'</div></li>';
   }).reverse().join('');
   show('Map Layers','<p class="hint">The lowest visible layer is the base. Transparent areas show the artwork underneath.</p>'+
-    btn('addArt','Add artwork')+'<ul class="artStack">'+list+'</ul>',()=>settings(api));
+    btn('addArt','Add artwork')+'<ul class="artStack">'+list+'</ul>',closeSettings);
   run('addArt',()=>artEdit(null,api));
   async function move(index,delta){
     const expected=layers.map(a=>a.id),ordered=expected.slice();
@@ -121,7 +134,7 @@ function artEdit(art,api){
 function travelList(api){
   const modes=campaign.modes;
   show('Travel settings','<div class="playerList">'+modes.map((m,i)=>btn('travel-'+i,m.name+' · '+m.mph+' mph')).join('')+
-    '</div>'+btn('addMode','Add travel mode'),()=>settings(api));
+    '</div>'+btn('addMode','Add travel mode'),closeSettings);
   run('addMode',()=>editMode(null,api));
   modes.forEach((m,i)=>run('travel-'+i,()=>editMode(m,api)));
 }

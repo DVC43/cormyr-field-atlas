@@ -6,6 +6,8 @@ An interactive campaign map of Cormyr circa 1353 DR. The viewer runs on GitHub P
 
 On the sign-in screen, choose a name under **Select User** and use **Enter Atlas**. Select **Dungeon Master** to use the DM password. A new player may set a password or enter by name. Returning name-only players can enter immediately. Anyone with the atlas URL can act as a name-only player. Protected accounts use their current password. Older players registered with an email address can select their assigned **Player** label. If the directory is unavailable, **Retry user list** reloads it.
 
+DM campaign controls are in the left sidebar, in a two-column grid under **Campaign**. Use **Preview as player** to check the party view and **Return to DM view** to resume editing. Both roles use **Sign out** in the header and confirm before leaving.
+
 In **Campaign → Manage players**, add a username or open an existing player to set or clear their password or remove them. Removing a player keeps their journal entries under the original author. Players can read the party’s markers, routes and notes, and edit or delete their own entries. The DM can edit player entries. DM-authored journal entries stay private to the DM.
 
 In **Campaign → Map Layers**, add or replace a PNG, JPEG or WebP, adjust position, size, opacity and player visibility, change the stacking order, or delete a layer. Map B starts at the bottom and can be replaced, reordered, or deleted. The lowest visible layer provides the base for transparent artwork. The list shows the top layer first. Use **Back** to return within settings.
@@ -18,7 +20,7 @@ Under **Campaign → Travel settings**, the DM can add, rename, or remove travel
 
 In **Trace a route**, click the map to set points. Press **Esc** to finish tracing, then name and save the route. The planner offers the 2014 slow, normal and fast paces for modes that use them. The foot mode starts at 3 mph. An eight-hour day covers 18, 24 or 30 ordinary miles at slow, normal or fast pace. The daily planner prorates that allowance over the initial eight hours. Each additional hour uses the hourly rate and prompts for a Constitution save at its end. Resolve the saves and exhaustion at the table. Fixed-speed modes such as the default boat use their configured hourly speed. Saved routes recalculate from the current campaign scale and terrain when viewed. They keep their chosen pace and extra hours. A removed travel mode falls back to its saved settings, and older routes with a manually entered speed keep that speed.
 
-**Campaign → Cartography** lets the DM draw named kingdom (solid) and independent city-state (dashed) boundaries and choose their colors. Save a separate outline for an enclave. **Add map label** places curved Cormorant Garamond lettering above the other map layers. Set the text, color, opacity, size, curvature, and rotation, then choose its map position. Click a saved territory or label in Cartography to edit or delete it. Both layers are visible to the party and can be toggled in Map Layers. Route estimates use terrain and rivers independently of these layers.
+**Campaign → Cartography** lets the DM draw named kingdom (solid) and independent city-state (dashed) boundaries and choose their colors. Save a separate outline for an enclave. **Add map label** places curved Cormorant Garamond lettering above the other map layers. Set the text, color, opacity, size, letter spacing, curvature, and rotation, then choose its map position. Letter spacing is a percentage of the font size. Zero keeps the original spacing. Click a saved territory or label in Cartography to edit or delete it. Both layers are visible to the party and can be toggled in Map Layers. Route estimates use terrain and rivers independently of these layers.
 
 **Delete location** in a location’s DM details removes a single placement. Its party notes move into the field journal under the original authors, and its reusable icon stays in the Map Key for the DM. Reference fields accept www., HTTP, and HTTPS addresses.
 
@@ -30,7 +32,7 @@ In **Trace a route**, click the map to set points. Press **Esc** to finish traci
 - **Distance scale.** Choose **Calibrate with two points**, click two landmarks or the ends of a scale bar, enter their known distance in miles, and save. The scale bar, journal distances, and route estimates update. **Clear scale** leaves the route paths available until you calibrate again.
 - **Zoom limits.** Set the minimum and maximum as multiples of the zoom that fits the map canvas. Equal values lock the zoom. Both DM and player views use these limits.
 
-Both the DM and players can choose a journal marker’s color and add **Notes**. Campaign actions stay in one horizontal row, which scrolls on narrow screens.
+Markers, borders, and map labels share the preset swatches, custom hex field, **Save color**, and **Cancel**. Hover over a visible journal pin or placed Map Key icon to read its name.
 
 ## Publishing or restoring the viewer
 

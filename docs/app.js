@@ -1,17 +1,17 @@
 import {CartographyLayers} from './cartography.js';
 import {riverPaths,pointAt,projectPoint,followRiver,drawRivers} from './rivers.js';
-import {setupAbout,chooseMarkerColor} from './atlas-dialogs.js?v=e4d65118d281';
+import {setupAbout,colorField,bindColorField} from './atlas-dialogs.js';
 import {MapControls} from './map-controls.js';
 import {estimateOnMap} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {referenceURL, linkedNotes} from './links.js';
-import {MapKey} from './map-key.js?v=f8f0f61eea22';
+import {MapKey} from './map-key.js?v=7d5887bc9bfd';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
 import {showLogin} from './players.js';
 import {markerColor,db,configured,campaign,assetURL,fileBlob,isDM,change,loadRecords,currentMember,journalData} from './campaign.js';
-import {settings,seedInput,signOut,show,run} from './campaign-panel.js';
+import {setupCampaignNav,seedInput,signOut,show,run} from './campaign-panel.js';
 const $=id=>document.getElementById(id),ic=window.atlasIcon;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const canvas=$('vectors'),vp=$('viewport'),panel=$('panel'),overlay=canvas.getContext('2d');
@@ -141,7 +141,7 @@ function renderPanel(){
  else if(screen==='note'){
    panel.innerHTML=editHead(draft.id?'Edit note':'Write a note','Saved in your field journal.')+'<form class="editor"><label>Title<input id="itemName" required maxlength="150" value="'+esc(draft.name)+'"></label><label>Journal note<textarea id="annotation" maxlength="15000">'+esc(draft.note)+'</textarea></label><label>Reference link<input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" value="'+esc(draft.url)+'"></label><div class="btnrow"><button class="btn primary" type="submit">Save note</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
  }
- else if(screen==='marker'){panel.innerHTML=editHead(draft.id?'Edit marker':'Add a marker',draft.point?'Add a name, notes, and links.':'Choose a location on the map.')+'<form class="editor" id="markerForm"><label>Marker name<input id="itemName" required maxlength="100" placeholder="e.g. Old watchtower" value="'+esc(draft.name)+'"></label><div class="markerColorField"><span>Marker color</span><button class="btn" type="button" data-act="markerColor" aria-label="Change marker color" aria-haspopup="dialog"><span class="colorChip" style="background-color:'+markerColor(draft.color)+'"></span><span class="colorValue">'+markerColor(draft.color)+'</span></button></div><label>Notes<textarea id="annotation" maxlength="10000" placeholder="Campaign notes or links…">'+esc(draft.note)+'</textarea></label><label>Reference link <span class="hint">Optional</span><input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" placeholder="www.example.com or https://…" value="'+esc(draft.url)+'"></label><div class="resultBox"><p class="sectionTitle">Location</p><div class="hint">'+(draft.point?'Position selected':'Awaiting map point')+'</div><div class="btnrow">'+iconBtn('setPosition','crosshair',draft.point?'Move marker':'Choose on map')+'</div></div><div class="btnrow"><button class="btn primary" type="submit" '+(!draft.point?'disabled':'')+'>'+ic('save')+'Save marker</button>'+iconBtn('cancel','x','Cancel')+'</div></form>'}
+ else if(screen==='marker'){panel.innerHTML=editHead(draft.id?'Edit marker':'Add a marker',draft.point?'Add a name, notes, and links.':'Choose a location on the map.')+'<form class="editor" id="markerForm"><label>Marker name<input id="itemName" required maxlength="100" placeholder="e.g. Old watchtower" value="'+esc(draft.name)+'"></label>'+colorField('markerColor','Marker color',draft.color)+'<label>Notes<textarea id="annotation" maxlength="10000" placeholder="Campaign notes or links…">'+esc(draft.note)+'</textarea></label><label>Reference link <span class="hint">Optional</span><input id="reference" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" placeholder="www.example.com or https://…" value="'+esc(draft.url)+'"></label><div class="resultBox"><p class="sectionTitle">Location</p><div class="hint">'+(draft.point?'Position selected':'Awaiting map point')+'</div><div class="btnrow">'+iconBtn('setPosition','crosshair',draft.point?'Move marker':'Choose on map')+'</div></div><div class="btnrow"><button class="btn primary" type="submit" '+(!draft.point?'disabled':'')+'>'+ic('save')+'Save marker</button>'+iconBtn('cancel','x','Cancel')+'</div></form>'}
  else if(screen==='route'){
    panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','','Atlas',routeInfo('traceHelp','How to trace a route',traceHelp))+
      '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+
@@ -166,6 +166,7 @@ function renderPanel(){
   panel.innerHTML=html+'</div>';
   if(locate)panel.querySelector('[data-act="locate"]').disabled=hiddenJournalIds.has(item.id);
  }
+ if(screen==='marker')bindColorField('markerColor',color=>{draft.color=color;invalidate(false)});
  panel.querySelectorAll('form button[data-act]').forEach(b=>b.type='button');updatePrompt();
 }
 let followStart=null,riverId='';
@@ -330,16 +331,6 @@ panel.addEventListener('submit',async e=>{e.preventDefault();syncDraft();if(!dra
 panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if(!btn||!world)return;const act=btn.dataset.act;
  if(mapControls.capture)mapControls.interrupted();
  if (btn.dataset.layer) {const k=btn.dataset.layer;view.layers[k]=!view.layers[k];refreshLayers();return}
- if(act==='markerColor'){
-   const color=await chooseMarkerColor(markerColor(draft.color));
-   if(color&&screen==='marker'){
-     draft.color=color;
-     btn.querySelector('.colorChip').style.backgroundColor=color;
-     btn.querySelector('.colorValue').textContent=color;
-     invalidate(false);
-   }
-   return;
- }
  if (act==='mapKey'||act==='mapReference') {mapKey.list();return}
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
  switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);break;
@@ -370,7 +361,7 @@ function drawOverlay(){decorations.draw(view,campaign.mapSettings);const c=overl
    pin(m.point,selected?.id===m.id,m.color);
  }
  if(screen==='marker'&&draft.point)pin(draft.point,true,draft.color);
- mapKey.draw(c,view);mapControls.draw(c,view);
+ mapKey.draw(c,view);mapControls.draw(c,view);updateMarkerTip();
 }
 function updateMapChrome(){
  const factor=campaign.mapSettings?.miles_per_unit;
@@ -381,25 +372,48 @@ function updateMapChrome(){
  const miles=([1,2,5].filter(n=>n*decade<=target).at(-1)||1)*decade;
  $('scaleText').textContent=Number(miles.toPrecision(3))+' mi';$('scaleLine').style.width=(miles*pxPerMile)+'px';
 }
+let pointerPosition=null;
+const markerTip=$('markerTooltip');
+function journalMarkerAt(x,y){
+  return journal.markers.findLast(m=>{
+    if(hiddenJournalIds.has(m.id)||(screen==='marker'&&draft?.id===m.id))return false;
+    const [sx,sy]=view.project(...m.point);
+    return Math.hypot(x-sx,y-sy+10)<13;
+  });
+}
+function updateMarkerTip(){
+  if(!pointerPosition||mapControls.capture||document.querySelector('dialog[open]')){markerTip.hidden=true;return}
+  const [x,y]=pointerPosition;
+  const item=mapKey.placeAt(x,y,view)||journalMarkerAt(x,y);
+  if(!item){markerTip.hidden=true;return}
+  if(markerTip.textContent!==item.name)markerTip.textContent=item.name;
+  markerTip.hidden=false;
+  const width=markerTip.offsetWidth,height=markerTip.offsetHeight;
+  markerTip.style.left=clamp(x+12,4,view.w-width-4)+'px';
+  markerTip.style.top=clamp(y>height+12?y-height-10:y+14,4,view.h-height-4)+'px';
+}
+function clearMarkerTip(){pointerPosition=null;markerTip.hidden=true}
 function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(!waterRoute(draft))p=snapCrossing(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05)draft.points.push(p);renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
  if(action==='place'||action==='move'){syncDraft();draft.point=p;action=null;renderPanel();mobilePanel(true);if(!draft.name)$('itemName').focus();invalidate(false);return}
  if(mapKey.openAt(sx,sy,view))return;
- for(const m of [...journal.markers].reverse()){if(hiddenJournalIds.has(m.id))continue;const [x,y]=view.project(...m.point);if(Math.hypot(sx-x,sy-y+10)<13){detail('markers',m.id);mobilePanel(true);return}}
+ const marker=journalMarkerAt(sx,sy);if(marker){detail('markers',marker.id);mobilePanel(true)}
 }
 $('mapPrompt').onclick=()=>{if(isMobile()&&screen==='route')mobilePanel(true)};
 $('plus').onclick=()=>{view?.zoom(1.35);invalidate()};$('minus').onclick=()=>{view?.zoom(1/1.35);invalidate()};$('fit').onclick=()=>{if(view){view.home();invalidate()}};
 const contacts=new Map();let primary=null,gestureUsed=false;
 function pos(e){const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
-canvas.addEventListener('pointerdown',e=>{if(!view)return;canvas.setPointerCapture(e.pointerId);const p=pos(e);contacts.set(e.pointerId,p);if(contacts.size===1){primary={x:p[0],y:p[1],id:e.pointerId};moved=false;gestureUsed=false}else{gestureUsed=true;moved=true}canvas.focus({preventScroll:true})});
+canvas.addEventListener('pointerdown',e=>{if(!view)return;clearMarkerTip();canvas.setPointerCapture(e.pointerId);const p=pos(e);contacts.set(e.pointerId,p);if(contacts.size===1){primary={x:p[0],y:p[1],id:e.pointerId};moved=false;gestureUsed=false}else{gestureUsed=true;moved=true}canvas.focus({preventScroll:true})});
 canvas.addEventListener('pointermove',e=>{if(!view)return;const p=pos(e),old=contacts.get(e.pointerId);
  if(old){contacts.set(e.pointerId,p);if(contacts.size===2){const other=[...contacts.entries()].find(([id])=>id!==e.pointerId)[1];const d0=Math.hypot(old[0]-other[0],old[1]-other[1]),d1=Math.hypot(p[0]-other[0],p[1]-other[1]);if(d0>4&&d1>4){view.zoom(d1/d0,(p[0]+other[0])/2,(p[1]+other[1])/2);view.pan((p[0]-old[0])/2,(p[1]-old[1])/2)}invalidate();return}
   if(primary&&Math.hypot(p[0]-primary.x,p[1]-primary.y)>3)moved=true;
   if(moved){canvas.classList.add('moving');view.pan(p[0]-old[0],p[1]-old[1]);hover=null;invalidate()}return}
+ pointerPosition=e.pointerType==='touch'||e.buttons?null:p;updateMarkerTip();
  if(action!=='route')return;const w=view.worldAt(...p);hover=view.inside(w)?w:null;invalidate(false)
 });
 canvas.addEventListener('pointerup',e=>{const p=pos(e);if(view&&contacts.has(e.pointerId)&&!moved&&!gestureUsed&&e.button===0)activate(...p);contacts.delete(e.pointerId);if(!contacts.size){primary=null;canvas.classList.remove('moving')}});canvas.addEventListener('pointercancel',e=>{contacts.delete(e.pointerId);gestureUsed=true;if(!contacts.size)primary=null;canvas.classList.remove('moving')});
-canvas.addEventListener('pointerleave',()=>{hover=null;invalidate(false)});canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{if(!view)return;e.preventDefault();view.zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?14:1),-250,250)*.0035),...pos(e));invalidate()},{passive:false});
+canvas.addEventListener('pointerleave',()=>{clearMarkerTip();hover=null;invalidate(false)});canvas.addEventListener('contextmenu',e=>e.preventDefault());canvas.addEventListener('wheel',e=>{if(!view)return;e.preventDefault();view.zoom(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?14:1),-250,250)*.0035),...pos(e));invalidate()},{passive:false});
 document.addEventListener('keydown',e=>{
+ if(e.key==='Escape')clearMarkerTip();
  if(e.key!=='Escape'||screen!=='route'||document.querySelector('dialog[open]'))return;
  if(closeRouteTip()){e.preventDefault();e.stopPropagation();return}
  if(action!=='route'&&action!=='follow')return;
@@ -487,18 +501,17 @@ async function refreshCampaign(){
  if(screen==='atlas'||screen==='journal'||screen==='detail')renderPanel();
  invalidate();
 }
-const api={refresh:refreshCampaign,mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,notify,redraw:()=>invalidate(false),
+const api={refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,notify,redraw:()=>invalidate(false),
  startCapture(){setScreen('atlas');mobilePanel(false);canvas.classList.add('drawing');canvas.focus()},
  endCapture(){canvas.classList.remove('drawing');invalidate(false)}
 };
 const mapControls=new MapControls(api);
-$('playerSignOut').onclick=()=>{
+$('atlasSignOut').onclick=()=>{
  show('Sign out?', '<p>Sign out of the atlas on this browser?</p><div class="btnrow"><button id="staySignedIn" class="btn">Cancel</button><button id="confirmSignOut" class="btn primary">Sign out</button></div>');
  $('staySignedIn').onclick=()=>$('campaignDialog').close();
  $('staySignedIn').focus();
  run('confirmSignOut',signOut);
 };
-$('campaignBtn').onclick=()=>{mapControls.interrupted();settings(api).catch(e=>notify(e.message))};
 function gate(message){$('gate').hidden=false;document.querySelector('main').hidden=true;$('gateText').textContent=message}
 function addGateButton(title,fn){
  const btn=document.createElement('button');btn.className='btn';btn.textContent=title;btn.onclick=fn;$('gateActions').append(btn);
@@ -528,8 +541,7 @@ async function boot(){
  await updateArtwork();view.compose();
  $('gate').hidden=true;document.querySelector('main').hidden=false;
  $('load').hidden=true;
- $('campaignBtn').hidden=role!=='dm';
- $('playerSignOut').hidden=role!=='player';
+ $('atlasSignOut').hidden=false;setupCampaignNav(api);
  renderPanel();sizeMap();new ResizeObserver(sizeMap).observe(vp);
  // Refresh shared records on return to the atlas and between turns at the table.
  let checking=false;

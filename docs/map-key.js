@@ -345,14 +345,17 @@ export class MapKey {
     }
     ctx.restore();
   }
-  openAt(x,y,view){
+  placeAt(x,y,view){
     const radius=iconSize(view.cam.zoom)/2+1;
     const hit=p=>{
       const [sx,sy]=view.project(p.x*view.world.w,p.y*view.world.h);
       return Math.abs(sx-x)<=radius&&Math.abs(sy-y)<=radius;
     };
     const target=this.highlight&&this.places.find(p=>p.id===this.highlight);
-    const p=target&&hit(target)?target:this.places.findLast(hit);
+    return target&&hit(target)?target:this.places.findLast(hit);
+  }
+  openAt(x,y,view){
+    const p=this.placeAt(x,y,view);
     if(!p)return false;
     this.detail(p).catch(err=>this.api.notify(err.message));return true;
   }

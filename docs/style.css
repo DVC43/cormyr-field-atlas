@@ -17,8 +17,8 @@
 #campaignStatus:not(:empty){padding:.8rem;background:#e7e9d9;color:#263b32}
 #campaignBody .btnrow,.gateCard .btnrow{display:flex;gap:.5rem;flex-wrap:wrap}
 #campaignDialog{width:min(94vw,38rem);max-height:85dvh;overflow:auto}
-#campaignBtn{margin-left:auto}#aboutBtn{margin-left:.3rem}
-@media(max-width:690px){#campaignBtn span{display:none}.mast{gap:.25rem}#campaignBtn{padding:.5rem}#aboutBtn{margin-left:0}}
+#atlasSignOut{margin-left:auto}#aboutBtn{margin-left:.3rem}
+@media(max-width:690px){.mast{gap:.25rem}#atlasSignOut{padding:.5rem}#aboutBtn{margin-left:0}}
 
 .artStack{list-style:none;padding:0}.artStack li{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:10px 0}.artStack small{display:block;color:var(--muted);margin-top:4px}
 
@@ -38,10 +38,7 @@
 #keyStatus:empty{display:none}
 
 .cartographyControls .btnrow + details{margin-top:1rem}
-#campaignDialog:has(.campaignActions){width:max-content;max-width:calc(100vw - 2rem)}
-.campaignActions{display:flex;align-items:center;flex-wrap:nowrap;gap:.5rem;overflow-x:auto;padding:.2rem .1rem .6rem}
-.campaignActions .btn{flex:none;white-space:nowrap}
-.markerColorField{display:grid;justify-items:start;gap:5px;margin-bottom:13px;font-size:13px;font-weight:650}
+.atlasColorField{display:grid;justify-items:start;gap:5px;margin-bottom:13px;font-size:13px;font-weight:650}
 .colorChip{display:inline-block;width:1.4rem;height:1.4rem;border-radius:4px;border:1px solid #0004}
 #colorDialog{width:min(23rem,94vw)}
 #colorPresets{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 14px}
@@ -115,3 +112,8 @@ dialog .btnrow>.btn{flex:0 0 auto;white-space:nowrap}
 .mapLettering{font-family:"Atlas Lettering",Georgia,serif;font-weight:600;font-style:italic}
 .borderName{font:600 11px Georgia,serif;stroke:#fff7df;stroke-width:2;paint-order:stroke fill}
 #labelPreview{display:block;width:100%;height:8rem;background:#f1efdf;border:1px solid var(--line);border-radius:5px;margin:.65rem 0}
+
+.campaignToolsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+.campaignToolsGrid .btn{padding:.45rem;font-size:13px}
+#previewMode{margin-top:.45rem;width:100%}
+#markerTooltip{position:absolute;pointer-events:none;max-width:min(18rem,calc(100% - 8px));padding:5px 9px;background:#243d32;color:#fff9e9;border-radius:4px;box-shadow:0 2px 6px #172a2540;font-size:13px;line-height:1.3;overflow-wrap:anywhere}

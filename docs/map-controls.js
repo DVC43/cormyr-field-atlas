@@ -1,7 +1,7 @@
 import {cartographySetup,borderForm,labelForm} from './cartography.js';
 import {riverPaths,projectPoint,pointAt,drawRivers} from './rivers.js';
 import {change,isDM} from './campaign.js';
-import {escape as esc,show,run,settings,status} from './campaign-panel.js';
+import {escape as esc,show,run,closeSettings,status} from './campaign-panel.js';
 import {terrainNames} from './travel.js';
 import {fromCanvasFraction,toCanvasFraction,canvasDistance,validPolygon} from './map-geometry.js';
 
@@ -18,7 +18,7 @@ export class MapControls {
     this.interrupted();
     if(!isDM())return;
     this.section=section;
-    const {art,map}=this.api.current(),back=()=>settings(this.api);
+    const {art,map}=this.api.current(),back=closeSettings;
     if(!map){
       show({terrain:'Terrain Setup',map:'Map setup',cartography:'Cartography'}[section],'<p>Campaign map settings are unavailable. Check the Map Controls installation.</p>',back);
       return;
