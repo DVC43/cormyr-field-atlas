@@ -1,10 +1,11 @@
+import {CartographyLayers} from './cartography.js';
 import {riverPaths,pointAt,projectPoint,followRiver,drawRivers} from './rivers.js';
 import {setupAbout,chooseMarkerColor} from './atlas-dialogs.js?v=e4d65118d281';
 import {MapControls} from './map-controls.js';
 import {estimateOnMap} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {referenceURL, linkedNotes} from './links.js';
-import {MapKey} from './map-key.js?v=d8767a784ff6';
+import {MapKey} from './map-key.js?v=f8f0f61eea22';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -24,7 +25,10 @@ function switchRow(key, text) {
 function layerSection() {
   if (!catalog || !view) return '';
   const summary=(id,title,content)=>'<details data-section="'+id+'" '+(openSections.has(id)?'open':'')+'><summary>'+esc(title)+'</summary><div class="subLayers">'+content+'</div></details>';
-  const controls=view.overlays.length?summary('art','Map Layers',view.overlays.map(a=>switchRow(a.id,a.name)).join('')):'';
+  const layers=[...view.overlays];
+  if(campaign.mapSettings?.borders?.length)layers.push({id:'borders',name:'Borders'});
+  if(campaign.mapSettings?.map_labels?.length)layers.push({id:'labels',name:'Map labels'});
+  const controls=layers.length?summary('art','Map Layers',layers.map(a=>switchRow(a.id,a.name)).join('')):'';
   return '<section class="section cartographyControls"><h3>Cartography</h3><div class="btnrow">'+(isDM()?iconBtn('mapKey','book','Map Key'):iconBtn('mapReference','map','Map Reference'))+'</div>'+controls+'</section>';
 }
 let world,view,screen='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,hover=null,journal={markers:[],routes:[],notes:[]};
@@ -112,7 +116,7 @@ function editHead(title,text,back='Atlas',info=''){
  return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+back+'</button>'+
    (info?'<div class="routeHelpLine">'+heading+info+'</div>':heading)+(text?'<p class="hint">'+esc(text)+'</p>':'')+'</div>';
 }
-function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><h1>Cormyr</h1><div class="regionMeta"><span class="era">c. 1353 DR</span>'+(isDM()?'<span>DM field atlas</span>':campaign.preview?'<span>Player preview</span>':'')+'</div></div>'}
+function regionHead(){return '<div class="panelHead">'+mobileClose+'<p class="overline">Forgotten Realms</p><div class="regionTitle"><h1>Cormyr</h1><img src="./assets/cormyr-seal.jpg" alt="Seal of Cormyr" width="37" height="43"></div><div class="regionMeta"><span class="era">c. 1353 DR</span>'+(isDM()?'<span>DM field atlas</span>':campaign.preview?'<span>Player preview</span>':'')+'</div></div>'}
 function getSelected(){return selected?journal[selected.type].find(r=>r.id===selected.id):null}
 function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={follow:followStart===null?'Select the boarding point on the river.':'Select the landing point on the same river.',keyPlace:'Select a location on the map. Press Escape to cancel.',place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';canvas.classList.toggle('drawing',!!action)}
 function renderPanel(){
@@ -187,10 +191,10 @@ function followClick(p){
  renderPanel();invalidate(false);mobilePanel(true);
 }
 function snapCrossing(p){
- let nearest=p,best=6/view.scale;
+ let nearest=p,best=Infinity;
  for(const river of riverPaths(campaign.mapSettings,world))for(const site of river.crossings){
    const point=pointAt(river,site.position*river.length),d=Math.hypot(p[0]-point[0],p[1]-point[1]);
-   if(d<best){best=d;nearest=point}
+   if(Math.max(Math.abs(p[0]-point[0]),Math.abs(p[1]-point[1]))<=river.markerHalf&&d<best){best=d;nearest=point}
  }
  return nearest;
 }
@@ -350,7 +354,9 @@ function drawPath(points,color,width,dash=[]){if(points.length<2)return;const c=
  for(let i=1;i<points.length;i++)c.lineTo(...view.project(...points[i]));
  c.stroke();c.setLineDash([])}
 function pin(point,active,color){const [x,y]=view.project(...point),c=overlay;c.save();c.translate(x,y);c.fillStyle=markerColor(color);c.strokeStyle=active?'#ffda78':'#fff6d7';c.lineWidth=active?3:1.7;c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-2,-5,-8,-9,-8,-14);c.arc(0,-14,8,Math.PI,2*Math.PI);c.bezierCurveTo(8,-9,2,-5,0,0);c.fill();c.stroke();c.beginPath();c.arc(0,-14,2.3,0,Math.PI*2);c.fillStyle='#f7e5b9';c.fill();c.restore()}
-function drawOverlay(){const c=overlay;c.setTransform(view.dpr,0,0,view.dpr,0,0);c.clearRect(0,0,view.w,view.h);
+const decorations=new CartographyLayers();
+decorations.redraw=()=>invalidate(false);
+function drawOverlay(){decorations.draw(view,campaign.mapSettings);const c=overlay;c.setTransform(view.dpr,0,0,view.dpr,0,0);c.clearRect(0,0,view.w,view.h);
  if(screen==='route'){
    const rivers=riverPaths(campaign.mapSettings,world);
    drawRivers(c,view,rivers,action==='follow'?riverId:null);
@@ -448,7 +454,7 @@ async function updateArtwork(epoch=readEpoch){
  applyMap();
  const pending=mapControls.capture;
  if(pending&&(pending.map.version!==currentMap().map?.version)){
-   mapControls.interrupted();notify('Map setup changed. Reopen it to continue drawing.');
+   mapControls.interrupted();notify('Campaign settings changed. Reopen the editor to continue drawing.');
  }
 }
 const mapKey=new MapKey({
@@ -481,7 +487,7 @@ async function refreshCampaign(){
  if(screen==='atlas'||screen==='journal'||screen==='detail')renderPanel();
  invalidate();
 }
-const api={refresh:refreshCampaign,mapSetup:()=>mapControls.open(),world:()=>world,scale:()=>view.scale,current:currentMap,notify,redraw:()=>invalidate(false),
+const api={refresh:refreshCampaign,mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,notify,redraw:()=>invalidate(false),
  startCapture(){setScreen('atlas');mobilePanel(false);canvas.classList.add('drawing');canvas.focus()},
  endCapture(){canvas.classList.remove('drawing');invalidate(false)}
 };
