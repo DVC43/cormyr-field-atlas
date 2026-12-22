@@ -8,6 +8,8 @@ On the sign-in screen, choose a name under **Select User** and use **Enter Atlas
 
 DM campaign controls are in the left sidebar, in a two-column grid under **Campaign**. Use **Preview as player** to check the party view and **Return to DM view** to resume editing. Both roles use **Sign out** in the header and confirm before leaving.
 
+When deleting a saved item or clearing map settings, review the item name and the affected records in the atlas confirmation dialog. **Cancel** has keyboard focus when the dialog opens. **Escape** also returns to the editor. A crossing, NPC, establishment, offering, or image marked for removal can be restored with **Undo** before you save its parent entry.
+
 In **Campaign → Manage players**, add a username or open an existing player to set or clear their password or remove them. Removing a player keeps their journal entries under the original author. Players can read the party’s markers, routes and notes, and edit or delete their own entries. The DM can edit player entries. DM-authored journal entries stay private to the DM.
 
 In **Campaign → Map Layers**, add or replace a PNG, JPEG or WebP, adjust position, size, opacity and player visibility, change the stacking order, or delete a layer. Map B starts at the bottom and can be replaced, reordered, or deleted. The lowest visible layer provides the base for transparent artwork. The list shows the top layer first. Use **Back** to return within settings.
