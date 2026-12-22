@@ -10,6 +10,7 @@ import {originalTerrain,activeTerrainTypes,terrainLabel,waterKind} from './trave
 import {fromCanvasFraction,toCanvasFraction,canvasDistance,validPolygon} from './map-geometry.js';
 
 const $=id=>document.getElementById(id);
+const crossingTypes={bridge:'Bridge',ford:'Ford',ferry:'Ferry'};
 const button=(id,label)=>'<button type="button" id="'+id+'" class="btn">'+esc(label)+'</button>';
 const numberField=(id,label,value,min,max)=>'<label>'+label+'<input required type="number" step="any" id="'+id+'" min="'+min+'" max="'+max+'" value="'+esc(value)+'"></label>';
 export class MapControls {
@@ -25,18 +26,18 @@ export class MapControls {
     this.section=section;
     const {art,map}=this.api.current(),back=closeSettings;
     if(!map){
-      show({terrain:'Terrain Setup',map:'Map setup',cartography:'Cartography'}[section],'<p>Campaign map settings are unavailable. Check the Map Controls installation.</p>',back);
+      show({terrain:'Terrain Setup',map:'Map Setup',cartography:'Cartography'}[section],'<p>Campaign map settings are unavailable. Check the Map Controls installation.</p>',back);
       return;
     }
     if(section==='cartography'){cartographySetup(this,map,back);return}
     if(section==='terrain'){this.terrain(map,back);return}
-    const bounds=numberField('minZoom','Minimum zoom (× fit)',map.min_zoom,.05,100)+numberField('maxZoom','Maximum zoom (× fit)',map.max_zoom,.05,100);
-    show('Map setup','<p>Base layer · <strong>'+esc(art?.name||'No visible layer')+'</strong></p><p class="hint">Terrain, scale, and zoom apply to the whole campaign across artwork changes.</p>'+
-      '<fieldset><legend>Distance scale</legend><p>'+(map.miles_per_unit?'Scale set.':'Set the scale before measuring a route.')+'</p><div class="btnrow">'+button('measure','Calibrate with two points')+(map.miles_per_unit?button('clearScale','Clear scale'):'')+'</div></fieldset>'+
-      '<form id="zoomForm"><fieldset><legend>Zoom limits</legend><div class="fieldrow">'+bounds+'</div><button class="btn" type="submit">Save zoom limits</button></fieldset></form>',back);
+    const bounds=numberField('minZoom','Minimum Zoom (× Fit)',map.min_zoom,.05,100)+numberField('maxZoom','Maximum Zoom (× Fit)',map.max_zoom,.05,100);
+    show('Map Setup','<p>Base layer · <strong>'+esc(art?.name||'No visible layer')+'</strong></p><p class="hint">Terrain, scale, and zoom apply to the whole campaign across artwork changes.</p>'+
+      '<fieldset><legend>Distance Scale</legend><p>'+(map.miles_per_unit?'Scale set.':'Set the scale before measuring a route.')+'</p><div class="btnrow">'+button('measure','Calibrate With Two Points')+(map.miles_per_unit?button('clearScale','Clear Scale'):'')+'</div></fieldset>'+
+      '<form id="zoomForm"><fieldset><legend>Zoom Limits</legend><div class="fieldrow">'+bounds+'</div><button class="btn" type="submit">Save Zoom Limits</button></fieldset></form>',back);
     run('measure',()=>this.begin(map,'scale'));
     if($('clearScale'))run('clearScale',async()=>{
-      if(await confirmRemoval({title:'Clear the campaign distance scale?',action:'Clear scale',
+      if(await confirmRemoval({title:'Clear the campaign distance scale?',action:'Clear Scale',
         detail:'Route distances and travel estimates will be unavailable until you recalibrate. Saved routes keep their paths.'}))await this.save(map,{miles_per_unit:null});
     });
     run('zoomForm',async()=>{
@@ -49,13 +50,13 @@ export class MapControls {
     const types=map.terrain_types??originalTerrain;
     const areas=settingsList(map.areas,'area',a=>a.name+' · '+types[a.kind].name);
     const rivers=settingsList(map.rivers||[],'river',r=>r.name+' · '+r.width_ft+' ft');
-    const catalog=map.terrain_types?button('manageTypes','Manage terrain types'):'<p class="hint">Install the Terrain Types update on the NAS to manage your own types.</p>';
+    const catalog=map.terrain_types?button('manageTypes','Manage Terrain Types'):'<p class="hint">Install the Terrain Types update on the NAS to manage your own types.</p>';
     const ground=types[0].deleted?'ordinary land (1×)':types[0].name;
-    show('Terrain Setup',catalog+'<fieldset><legend>Terrain areas</legend><p class="hint">Unpainted areas use '+esc(ground)+'. Where areas overlap, the last area listed takes priority.</p>'+
-      areas+'<div class="btnrow">'+button('addArea','Draw terrain area')+(map.areas.length?button('clearTerrain','Clear terrain areas'):'')+'</div></fieldset>'+
-      '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?button('addRiver','Draw river'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back);
+    show('Terrain Setup',catalog+'<fieldset><legend>Terrain Areas</legend><p class="hint">Unpainted areas use '+esc(ground)+'. Where areas overlap, the last area listed takes priority.</p>'+
+      areas+'<div class="btnrow">'+button('addArea','Draw Terrain Area')+(map.areas.length?button('clearTerrain','Clear Terrain Areas'):'')+'</div></fieldset>'+
+      '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?button('addRiver','Draw River'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back);
     if($('clearTerrain'))run('clearTerrain',async()=>{
-      if(await confirmRemoval({title:'Clear all terrain areas?',action:'Clear terrain areas',
+      if(await confirmRemoval({title:'Clear all terrain areas?',action:'Clear Terrain Areas',
         detail:'This removes '+map.areas.length+' mapped '+(map.areas.length===1?'area':'areas')+'. Routes will use '+ground+' for unpainted ground. Rivers keep their crossings.',
         items:map.areas.map(a=>a.name)}))await this.save(map,{areas:[]});
     });
@@ -71,7 +72,7 @@ export class MapControls {
   }
   typeList(map){
     const types=activeTerrainTypes(map.terrain_types);
-    show('Terrain types',settingsList(types,'type',t=>terrainLabel(t,t.kind))+button('addType','Add terrain type'),()=>this.open('terrain'));
+    show('Terrain Types',settingsList(types,'type',t=>terrainLabel(t,t.kind))+button('addType','Add Terrain Type'),()=>this.open('terrain'));
     $('addType').disabled=types.length>=128;
     run('addType',()=>this.typeForm(map,map.terrain_types.length));
     types.forEach((t,i)=>run('type-'+i,()=>this.typeForm(map,t.kind)));
@@ -79,12 +80,12 @@ export class MapControls {
   typeForm(map,i){
     const prior=map.terrain_types[i],type=prior??{name:'',difficult:false};
     const difficulty=waterKind(i)?'<p class="hint">Water terrain uses water travel mode costs.</p>':
-      '<label class="inlineCheck"><input type="checkbox" id="difficult" '+(type.difficult?'checked':'')+'>Difficult terrain (2× land travel)</label>'+
+      '<label class="inlineCheck"><input type="checkbox" id="difficult" '+(type.difficult?'checked':'')+'>Difficult Terrain (2× Land Travel)</label>'+
       '<p class="hint">Ordinary terrain costs 1×. A travel mode can override either default.</p>';
-    show(prior?'Edit terrain type':'Add terrain type','<form id="typeForm"><label>Terrain name<input id="typeName" required maxlength="60" value="'+esc(type.name)+'"></label>'+
+    show(prior?'Edit Terrain Type':'Add Terrain Type','<form id="typeForm"><label>Terrain Name<input id="typeName" required maxlength="60" value="'+esc(type.name)+'"></label>'+
       difficulty+(i===0?'<p class="hint">This is the terrain for all unpainted ground.</p>':'')+
-      '<div class="btnrow"><button type="submit" class="btn primary">Save terrain type</button>'+
-      (prior&&Array.isArray(map.retired_terrain_kinds)?button('deleteType','Delete terrain type'):'')+'</div></form>',()=>this.typeList(map));
+      '<div class="btnrow"><button type="submit" class="btn primary">Save Terrain Type</button>'+
+      (prior&&Array.isArray(map.retired_terrain_kinds)?button('deleteType','Delete Terrain Type'):'')+'</div></form>',()=>this.typeList(map));
     if($('deleteType'))run('deleteType',()=>this.confirmTypeDeletion(map,i));
     run('typeForm',async()=>{
       const name=$('typeName').value.trim();
@@ -102,7 +103,7 @@ export class MapControls {
     if(kind===0)details.push('Unpainted ground will cost 1× for land travel.');
     if(kind===6)details.push('River travel by boat will use a 1× terrain cost.');
     if(waterKind(kind)&&map.terrain_types[kind===6?7:6].deleted)details.push('This is the last type available for painting water areas. Boats can still follow drawn rivers.');
-    if(!await confirmRemoval({title:'Delete terrain type “'+name+'”?',action:'Delete terrain type',
+    if(!await confirmRemoval({title:'Delete terrain type “'+name+'”?',action:'Delete Terrain Type',
       detail:details.join(' '),items:affected.map(a=>a.name)}))return;
     const terrain_types=map.terrain_types.slice();
     terrain_types[kind]={deleted:true};
@@ -117,9 +118,9 @@ export class MapControls {
   }
   areaForm(map,index,points=map.areas[index]?.points||[],name=map.areas[index]?.name||'',kind=map.areas[index]?.kind??1,bends=map.areas[index]?.bends){
     const options=activeTerrainTypes(map.terrain_types??originalTerrain).map(t=>'<option value="'+t.kind+'" '+(t.kind===kind?'selected':'')+'>'+esc(terrainLabel(t,t.kind))+'</option>').join('');
-    show(index<0?'New terrain area':'Edit terrain area','<form id="areaForm"><label>Area name<input id="areaName" maxlength="100" required value="'+esc(name)+'"></label>'+
-      '<label>Terrain<select id="areaKind">'+options+'</select></label><p>'+points.length+' boundary points</p><div class="btnrow">'+button('outline',points.length?'Edit boundary':'Draw boundary')+
-      '<button class="btn primary" type="submit" '+(points.length<3?'disabled':'')+'>Save area</button>'+(index>=0?button('removeArea','Delete area'):'')+'</div></form>',()=>this.open('terrain'));
+    show(index<0?'New Terrain Area':'Edit Terrain Area','<form id="areaForm"><label>Area Name<input id="areaName" maxlength="100" required value="'+esc(name)+'"></label>'+
+      '<label>Terrain<select id="areaKind">'+options+'</select></label><p>'+points.length+' boundary points</p><div class="btnrow">'+button('outline',points.length?'Edit Boundary':'Draw Boundary')+
+      '<button class="btn primary" type="submit" '+(points.length<3?'disabled':'')+'>Save Area</button>'+(index>=0?button('removeArea','Delete Area'):'')+'</div></form>',()=>this.open('terrain'));
     run('outline',()=>this.begin(map,'area',{index,name:$('areaName').value,kind:Number($('areaKind').value),shape:shapeFields(points,bends)}));
     run('areaForm',async()=>{
       if(!validPolygon(points,bends))throw new Error('Draw a simple boundary with at least three corners.');
@@ -128,19 +129,19 @@ export class MapControls {
       await this.save(map,{areas});
     },'submit');
     if(index>=0)run('removeArea',async()=>{
-      if(await confirmRemoval({title:'Delete terrain area “'+map.areas[index].name+'”?',action:'Delete area',
+      if(await confirmRemoval({title:'Delete terrain area “'+map.areas[index].name+'”?',action:'Delete Area',
         detail:'Routes through this area will recalculate using any remaining terrain underneath or the unpainted-ground default.'}))await this.save(map,{areas:map.areas.filter((_,i)=>i!==index)});
     });
   }
   riverForm(map,river){
     const existing=(map.rivers||[]).find(r=>r.id===river.id);
-    const sites=settingsList(river.crossings,'site',s=>(s.removed?'Undo removal · ':'')+s.type+' · '+s.delay_min+' min');
-    show(existing?'Edit river':'Draw river','<form id="riverForm"><label>River name<input required maxlength="100" id="riverName" value="'+esc(river.name)+'"></label>'+
-      numberField('riverWidth','Bank-to-bank width (feet)',river.width_ft,.01,1000000)+
+    const sites=settingsList(river.crossings,'site',s=>(s.removed?'Undo Removal · ':'')+(crossingTypes[s.type]??s.type)+' · '+s.delay_min+' min');
+    show(existing?'Edit River':'Draw River','<form id="riverForm"><label>River Name<input required maxlength="100" id="riverName" value="'+esc(river.name)+'"></label>'+
+      numberField('riverWidth','Bank-To-Bank Width (Feet)',river.width_ft,.01,1000000)+
       '<p>'+river.points.length+' centerline points</p>'+
-      '<fieldset><legend>Crossings</legend>'+sites+(river.points.length?button('addSite','Add crossing'):'<p>Draw the river to place a crossing.</p>')+'</fieldset>'+
-      '<div class="btnrow">'+button('drawLine',river.points.length?'Edit centerline':'Draw centerline')+'<button class="btn primary" type="submit" '+(river.points.length<2?'disabled':'')+'>Save river</button>'+
-      (existing?button('deleteRiver','Delete river'):'')+'</div></form>',()=>this.open('terrain'));
+      '<fieldset><legend>Crossings</legend>'+sites+(river.points.length?button('addSite','Add Crossing'):'<p>Draw the river to place a crossing.</p>')+'</fieldset>'+
+      '<div class="btnrow">'+button('drawLine',river.points.length?'Edit Centerline':'Draw Centerline')+'<button class="btn primary" type="submit" '+(river.points.length<2?'disabled':'')+'>Save River</button>'+
+      (existing?button('deleteRiver','Delete River'):'')+'</div></form>',()=>this.open('terrain'));
     const read=()=>({...river,name:$('riverName').value.trim(),width_ft:Number($('riverWidth').value)});
     run('drawLine',()=>this.begin(map,'river',{river:read()}));
     if($('addSite'))run('addSite',()=>this.crossingForm(map,read(),-1));
@@ -164,17 +165,17 @@ export class MapControls {
     if(existing)run('deleteRiver',async()=>{
       const items=existing.crossings.map(site=>site.type+' · '+site.delay_min+' min');
       const count=items.length,impact=count?'This also removes '+count+' marked '+(count===1?'crossing and its delay.':'crossings and their delays.'):'This river has no marked crossings.';
-      if(await confirmRemoval({title:'Delete river “'+existing.name+'”?',action:'Delete river',items,
+      if(await confirmRemoval({title:'Delete river “'+existing.name+'”?',action:'Delete River',items,
         detail:impact+' Saved routes keep their paths and recalculate without this river.'}))await this.save(map,{rivers:map.rivers.filter(r=>r.id!==river.id)});
     });
   }
   crossingForm(map,river,index,site=river.crossings[index]||{type:'bridge',delay_min:0,position:null}){
-    const choices=['bridge','ford','ferry'].map(t=>'<option '+(t===site.type?'selected':'')+'>'+t+'</option>').join('');
-    show(index<0?'New crossing':'Edit crossing','<form id="siteForm"><label>Crossing type<select id="siteType">'+choices+'</select></label>'+
-      numberField('siteDelay','Delay per crossing (minutes)',site.delay_min,0,10080)+
-      '<div class="btnrow">'+button('locateSite',site.position===null?'Place on river':'Move on river')+
-      '<button class="btn primary" type="submit" '+(site.position===null?'disabled':'')+'>Use crossing</button>'+
-      (index>=0?button('deleteSite','Remove crossing'):'')+'</div></form>',()=>this.riverForm(map,river));
+    const choices=Object.entries(crossingTypes).map(([type,label])=>'<option value="'+type+'" '+(type===site.type?'selected':'')+'>'+label+'</option>').join('');
+    show(index<0?'New Crossing':'Edit Crossing','<form id="siteForm"><label>Crossing Type<select id="siteType">'+choices+'</select></label>'+
+      numberField('siteDelay','Delay Per Crossing (Minutes)',site.delay_min,0,10080)+
+      '<div class="btnrow">'+button('locateSite',site.position===null?'Place On River':'Move On River')+
+      '<button class="btn primary" type="submit" '+(site.position===null?'disabled':'')+'>Use Crossing</button>'+
+      (index>=0?button('deleteSite','Remove Crossing'):'')+'</div></form>',()=>this.riverForm(map,river));
     const read=()=>({...site,type:$('siteType').value,delay_min:Number($('siteDelay').value)});
     run('locateSite',()=>this.begin(map,'crossing',{river,index,site:read()}));
     run('siteForm',()=>{
@@ -204,12 +205,12 @@ export class MapControls {
     const labels={road:['Road',2],border:['Border',3],area:['Terrain area',3],river:['River',2],route:['Route',2],
       label:['Label · select an anchor',1],scale:['Scale · select two landmarks',2],crossing:['Crossing · select a point on the river',1]};
     const [prompt,minimum]=labels[c.type],editor=c.editor,points=editor?.points||c.points;
-    const finish=c.type==='scale'?'Enter distance':'Accept';
+    const finish=c.type==='scale'?'Enter Distance':'Accept';
     el.innerHTML='<strong>'+prompt+' ('+points.length+')</strong>'+
       (editor?'<small>Click to add a point. Drag a circle to move it or a diamond to bend. Select a diamond to insert or straighten.</small>'+
-        button('insertPoint','Insert point')+button('straighten','Straighten')+
-        (c.type==='road'?button('connectRoadPoint','Connect to location'):'')+
-        (c.type!=='route'?button('redrawPath','Start over'):''):'')+
+        button('insertPoint','Insert Point')+button('straighten','Straighten')+
+        (c.type==='road'?button('connectRoadPoint','Connect To Location'):'')+
+        (c.type!=='route'?button('redrawPath','Start Over'):''):'')+
       button('undoCorner','Undo')+button('finishShape',finish)+button('cancelShape','Cancel');
     if(c.type==='road'){
       $('connectRoadPoint').disabled=!points.length;
@@ -220,7 +221,7 @@ export class MapControls {
         $('redrawPath').disabled=!points.length;
         $('redrawPath').onclick=async()=>{
           const n=points.length,river=c.type==='river';
-          if(!await confirmRemoval({title:'Start this '+(river?'river':c.type==='road'?'road':'outline')+' over?',action:'Start over',
+          if(!await confirmRemoval({title:'Start this '+(river?'river':c.type==='road'?'road':'outline')+' over?',action:'Start Over',
             detail:'Clear '+n+' drawn '+(n===1?'point':'points')+' and their bends from this draft. Undo restores them before you accept the drawing.'+
               (river&&c.fields.river.crossings.some(s=>!s.removed)?' Marked crossings will move to the replacement centerline.':'')}))return;
           if(this.capture!==c)return;
@@ -249,11 +250,11 @@ export class MapControls {
       const label=i===0?'Start':i===editor.points.length-1?'End':'Intermediate';
       return '<option value="'+i+'">Point '+(i+1)+' · '+label+'</option>';
     }).join('');
-    const placeOptions=places.map(place=>'<option value="'+esc(place.id)+'">'+esc(place.name)+(place.revealed?'':' · DM only')+'</option>').join('');
-    show('Connect to location','<form id="roadConnectionForm"><label>Road point<select id="connectionPoint" required><option value="">Choose a point</option>'+pointOptions+'</select></label>'+
-      '<label>Map location<select id="connectionLocation" required><option value="">Choose a placed icon</option>'+placeOptions+'</select></label>'+
+    const placeOptions=places.map(place=>'<option value="'+esc(place.id)+'">'+esc(place.name)+(place.revealed?'':' · DM Only')+'</option>').join('');
+    show('Connect To Location','<form id="roadConnectionForm"><label>Road Point<select id="connectionPoint" required><option value="">Choose A Point</option>'+pointOptions+'</select></label>'+
+      '<label>Map Location<select id="connectionLocation" required><option value="">Choose A Placed Icon</option>'+placeOptions+'</select></label>'+
       (places.length?'':'<p class="hint">Place a Map Legend icon on the map first.</p>')+
-      '<div class="btnrow"><button class="btn primary" type="submit" '+(places.length?'':'disabled')+'>Snap to center</button>'+button('cancelConnection','Cancel')+'</div></form>');
+      '<div class="btnrow"><button class="btn primary" type="submit" '+(places.length?'':'disabled')+'>Snap To Center</button>'+button('cancelConnection','Cancel')+'</div></form>');
     if(capture.pointIndex!=null)$('connectionPoint').value=String(capture.pointIndex);
     run('cancelConnection',closeSettings);
     run('roadConnectionForm',()=>{
@@ -371,8 +372,8 @@ export class MapControls {
     }
     if(type==='crossing'){this.crossingForm(map,fields.river,fields.index,{...fields.site,position:fields.position});return}
     if(type==='area'){this.areaForm(map,fields.index,points,fields.name,fields.kind,bends);return}
-    show('Calibrate distance','<form id="scaleForm">'+numberField('knownMiles','Distance between the two landmarks (miles)','',.000001,100000000)+
-      '<button class="btn primary" type="submit">Save scale</button></form>',()=>this.open());
+    show('Calibrate Distance','<form id="scaleForm">'+numberField('knownMiles','Distance Between The Two Landmarks (Miles)','',.000001,100000000)+
+      '<button class="btn primary" type="submit">Save Scale</button></form>',()=>this.open());
     run('scaleForm',async()=>{
       const factor=Number($('knownMiles').value)/distance;
       if(factor<1e-8||factor>1e6)throw new Error('Choose points farther apart or check the distance in miles.');

@@ -69,7 +69,7 @@ export function setupAbout(){
 }
 
 const swatches=[
-  ['Forest green','#365a47'],['Teal','#167d80'],['Blue','#3765ad'],['Purple','#79549a'],
+  ['Forest Green','#365a47'],['Teal','#167d80'],['Blue','#3765ad'],['Purple','#79549a'],
   ['Red','#b14946'],['Orange','#c36c2d'],['Gold','#bd982a'],['Charcoal','#45494a']
 ];
 const colorDialog=byId('colorDialog'),presets=byId('colorPresets'),hex=byId('colorHex');
@@ -104,7 +104,7 @@ byId('colorForm').onsubmit=e=>{
 export function colorField(id,title,value){
   const color=markerColor(value);
   return '<div class="atlasColorField"><span>'+title+'</span><button class="btn" type="button" id="'+id+'" value="'+color+
-    '" aria-label="Change '+title.toLowerCase()+'" aria-haspopup="dialog"><span class="colorChip" style="background-color:'+color+
+    '" aria-label="Change '+title+'" aria-haspopup="dialog"><span class="colorChip" style="background-color:'+color+
     '"></span><span class="colorValue">'+color+'</span></button></div>';
 }
 export function bindColorField(id,onChange){

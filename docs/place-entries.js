@@ -5,10 +5,10 @@ import {imageTypes,uploadImage} from './media.js';
 import {linkedNotes} from './links.js';
 
 export const groups={
-  npcs:{title:'NPCs',one:'NPC',summary:'Role',list:'Goods & services',categories:['Goods','Service']},
-  taverns:{title:'Taverns',one:'tavern',summary:'Keeper',list:'Menu',categories:['Food','Drink','Special']},
-  inns:{title:'Inns',one:'inn',summary:'Keeper',list:'Rooms & services',categories:['Room','Meal','Service']},
-  merchants:{title:'Merchants',one:'merchant',summary:'Trade',list:'Goods & services',categories:['Goods','Service']}
+  npcs:{title:'NPCs',one:'NPC',summary:'Role',list:'Goods & Services',categories:['Goods','Service']},
+  taverns:{title:'Taverns',one:'Tavern',summary:'Keeper',list:'Menu',categories:['Food','Drink','Special']},
+  inns:{title:'Inns',one:'Inn',summary:'Keeper',list:'Rooms & Services',categories:['Room','Meal','Service']},
+  merchants:{title:'Merchants',one:'Merchant',summary:'Trade',list:'Goods & Services',categories:['Goods','Service']}
 };
 const $=id=>document.getElementById(id);
 const titleOf=e=>e.name||'Unnamed '+groups[e.kind].one;
@@ -30,7 +30,7 @@ export async function entriesFor(place){
 export function entryList(kind,entries){
   if(!entries.length)return '';
   return '<section><h3>'+groups[kind].title+'</h3>'+entries.map(e=>'<div class="entryItem"><button type="button" class="savedRow" data-entry="'+esc(e.id)+'"><span>'+
-    '<span class="detailLink">'+esc(titleOf(e))+'</span>'+(e.summary?'<small>'+esc(e.summary)+'</small>':'')+'</span>'+(isDM()&&!e.revealed?'<small>DM only</small>':'')+'</button>'+
+    '<span class="detailLink">'+esc(titleOf(e))+'</span>'+(e.summary?'<small>'+esc(e.summary)+'</small>':'')+'</span>'+(isDM()&&!e.revealed?'<small>DM Only</small>':'')+'</button>'+
     (isDM()?'<button type="button" class="btn" data-edit-entry="'+esc(e.id)+'" aria-label="Edit '+esc(titleOf(e))+'">Edit</button>':'')+'</div>').join('')+'</section>';
 }
 const categoryNames={Goods:'Goods',Service:'Services',Food:'Food',Drink:'Drinks',Special:'Specials',Room:'Rooms',Meal:'Meals'};
@@ -47,13 +47,13 @@ function editOffer(group,list,row){
   function render(){
     const o=target?JSON.parse(target.dataset.offer):{};
     const categories=[...new Set([...group.categories,...(o.category?[o.category]:[])])];
-    $('offerTitle').textContent=target?'Edit item or service':'Add item or service';
-    form.innerHTML=field('Name','name',o.name)+'<label>Category<select data-field="category"><option value="">Select category</option>'+
+    $('offerTitle').textContent=target?'Edit Item Or Service':'Add Item Or Service';
+    form.innerHTML=field('Name','name',o.name)+'<label>Category<select data-field="category"><option value="">Select Category</option>'+
       categories.map(c=>'<option value="'+esc(c)+'" '+(c===o.category?'selected':'')+'>'+esc(categoryName(c))+'</option>').join('')+'</select></label>'+
       '<div class="fieldrow">'+field('Price','price',o.price)+field('Unit','unit',o.unit)+'</div>'+
       field('Availability','availability',o.availability)+textArea('Description','description',o.description,1500)+
       '<p class="hint">Save the parent entry or location to publish these changes.</p><div class="btnrow">'+
-      '<button class="btn primary" type="submit">Save</button><button class="btn" type="submit" value="another">Save &amp; add another</button>'+button('cancelOffer','Cancel')+'</div>';
+      '<button class="btn primary" type="submit">Save</button><button class="btn" type="submit" value="another">Save &amp; Add Another</button>'+button('cancelOffer','Cancel')+'</div>';
     const name=form.querySelector('[data-field="name"]');name.required=true;name.focus();
     form.querySelector('[data-action="cancelOffer"]').onclick=()=>dialog.close();
   }
@@ -77,10 +77,10 @@ function editOffer(group,list,row){
 export function entryFields(kind,e){
   const group=groups[kind];
   return '<div class="entryFields">'+field('Name','name',e.name,500)+field(group.summary,'summary',e.summary,500)+textArea('Details','details',e.details,15000)+
-    '<label class="inlineCheck"><input type="checkbox" data-reveal '+(e.revealed?'checked':'')+'>Reveal this '+group.one+' to players</label>'+
-    '<label>'+(kind==='npcs'?'Portrait':'Establishment image')+'<input type="file" data-upload accept="'+imageTypes+'"></label>'+
-    (e.portrait_path?'<label class="inlineCheck"><input type="checkbox" data-clear-image>Remove current image</label>':'')+
-    '<h4>'+esc(group.list)+'</h4><div class="offerEditors">'+(e.offerings||[]).map(offerRow).join('')+'</div>'+button('addOffer','Add item or service')+'</div>';
+    '<label class="inlineCheck"><input type="checkbox" data-reveal '+(e.revealed?'checked':'')+'>Reveal This '+group.one+' To Players</label>'+
+    '<label>'+(kind==='npcs'?'Portrait':'Establishment Image')+'<input type="file" data-upload accept="'+imageTypes+'"></label>'+
+    (e.portrait_path?'<label class="inlineCheck"><input type="checkbox" data-clear-image>Remove Current Image</label>':'')+
+    '<h4>'+esc(group.list)+'</h4><div class="offerEditors">'+(e.offerings||[]).map(offerRow).join('')+'</div>'+button('addOffer','Add Item Or Service')+'</div>';
 }
 function entryEditor(kind,e){
   return '<details class="entryEditor" data-id="'+esc(e.id)+'" data-kind="'+kind+'" '+(e.new?'open':'')+'><summary>'+esc(titleOf(e))+'</summary>'+

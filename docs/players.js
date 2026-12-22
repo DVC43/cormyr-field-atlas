@@ -26,13 +26,13 @@ export async function showLogin(){
     el('passwordField').hidden=!showPassword;pass.disabled=!showPassword;
     pass.value='';pass.required=user?.mode==='password';
     pass.autocomplete=pass.required?'current-password':'new-password';
-    el('passwordLabel').textContent=pass.required?'Password':'Set a password (optional)';
+    el('passwordLabel').textContent=pass.required?'Password':'Set A Password (Optional)';
     message.textContent=user?.mode==='optional'?'Leave the password blank to enter by name.':'';
     submit.disabled=!user;
   }
   async function loadUsers(keep=''){
     users=[];select.disabled=true;retry.hidden=true;
-    select.replaceChildren(new Option('Select a user',''));fields();
+    select.replaceChildren(new Option('Select A User',''));fields();
     message.textContent='Loading users…';
     try{
       users=await playerRequest('users');
