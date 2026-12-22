@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
 <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=eef3a787f684">
+<link rel="stylesheet" href="./style.css?v=f63108022060">
 </head>
 <body>
 <header class="mast">
@@ -45,6 +45,7 @@
     <svg id="borderLayer" class="cartographyLayer" preserveAspectRatio="none" aria-label="Territory borders"></svg>
     <canvas id="vectors" tabindex="0" aria-label="Interactive map. Drag to pan, scroll to zoom, select a map icon for details. Use arrow keys to pan, plus and minus to zoom, and Enter to select the map center."></canvas>
     <svg id="labelLayer" class="cartographyLayer" preserveAspectRatio="none" aria-label="Map Labels"></svg>
+    <div id="tokenLayer" aria-hidden="true"></div>
     <div id="markerTooltip" role="tooltip" hidden></div>
     <div class="viewbar"><button class="mobileOnly" id="toolsBtn" aria-label="Open Atlas Tools"><i data-icon="sliders"></i></button></div>
     <div id="north" role="img" aria-label="North"><span>N</span><svg viewBox="0 0 26 32" aria-hidden="true"><path d="M13 1 21 27 13 22Z" fill="#2c4d42"/><path d="m13 1-8 26 8-5Z" fill="#a4a48b" stroke="#476154" stroke-width=".7"/></svg></div>
@@ -108,7 +109,7 @@
 <dialog id="campaignDialog" aria-labelledby="campaignTitle"><div class="dialogHead"><div><button class="backbtn" id="campaignBack" hidden type="button">← Back</button><div class="helpLine campaignHeading"><h2 id="campaignTitle">Campaign</h2><span id="campaignTitleHelp" hidden></span></div></div><button class="iconbutton" id="closeCampaign" aria-label="Close Campaign Settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
-{"imports":{"./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=6710542dfba6","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=8bcc16c9e6ea","./campaign.js":"./campaign.js?v=6f37fb1ba6fb","./campaign-panel.js":"./campaign-panel.js?v=7cd593c06499","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=bc6188a32e9b","./roads.js":"./roads.js?v=73dd11c9bba5"}}
+{"imports":{"./map-tokens.js":"./map-tokens.js?v=b17242c7a1c0","./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=6710542dfba6","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=8bcc16c9e6ea","./campaign.js":"./campaign.js?v=6f37fb1ba6fb","./campaign-panel.js":"./campaign-panel.js?v=7cd593c06499","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=bc6188a32e9b","./roads.js":"./roads.js?v=73dd11c9bba5"}}
 </script>
-<script type="module" src="./app.js?v=6cf6b79f4160"></script>
+<script type="module" src="./app.js?v=93cb7f4f5092"></script>
 </body></html>
