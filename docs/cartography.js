@@ -1,3 +1,4 @@
+import {roadKinds} from './roads.js';
 import {confirmRemoval} from './removals.js';
 import {sampledPath} from './path-shape.js';
 import {colorField,bindColorField} from './atlas-dialogs.js';
@@ -64,9 +65,17 @@ export function cartographySetup(editor,map,back){
   if(!Array.isArray(map.borders)||!Array.isArray(map.map_labels)){
     show('Cartography','<p>Install the Cartography Setup update on the NAS to manage borders and map labels.</p>',back);return;
   }
-  show('Cartography','<fieldset><legend>Borders</legend><p class="hint">Kingdoms have solid outlines. Independent city-states have dashed outlines.</p>'+
+  const roads=Array.isArray(map.roads)?settingsList(map.roads,'road',r=>r.name+' · '+roadKinds[r.kind])+button('newRoad','Draw road'):'<p class="hint">Install the Road Network update on the NAS to draw roads.</p>';
+  show('Cartography','<fieldset><legend>Road network</legend>'+roads+'</fieldset><fieldset><legend>Borders</legend><p class="hint">Kingdoms have solid outlines. Independent city-states have dashed outlines.</p>'+
     settingsList(map.borders,'border')+button('addBorder','Draw border')+'</fieldset><fieldset><legend>Map labels</legend>'+
     settingsList(map.map_labels,'label')+button('addLabel','Add map label')+'</fieldset>',back);
+  if(Array.isArray(map.roads)){
+    run('newRoad',()=>{
+      if(map.roads.length>=250)throw new Error('The campaign can hold up to 250 roads.');
+      roadForm(editor,map,{id:crypto.randomUUID(),name:'',kind:'road',points:[]});
+    });
+    map.roads.forEach((r,i)=>run('road-'+i,()=>roadForm(editor,map,r)));
+  }
   run('addBorder',()=>borderForm(editor,map,{id:crypto.randomUUID(),name:'',kind:'kingdom',color:'#785a78',points:[]}));
   run('addLabel',()=>labelForm(editor,map,{id:crypto.randomUUID(),name:'',color:'#315a66',opacity:90,size:22,curve:0,rotation:0,point:null}));
   map.borders.forEach((b,i)=>run('border-'+i,()=>borderForm(editor,map,b)));
@@ -126,4 +135,27 @@ export function labelForm(editor,map,label){
   });
   run('labelForm',()=>saveItem(editor,map,'map_labels',read()),'submit');
   bindDelete(editor,map,'map_labels',label);
+}
+
+export function roadForm(editor,map,road){
+  const existing=map.roads.find(r=>r.id===road.id);
+  show(existing?'Edit road':'Draw road','<form id="roadForm">'+field('Name','roadName',road.name,'required maxlength="100"')+
+    '<label>Type<select id="roadKind">'+Object.entries(roadKinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>'+
+    '<p class="hint">Highways are solid, roads dashed, and trails dotted. Paths that meet or cross form a junction.</p><div class="btnrow">'+
+    button('drawRoad',road.points.length?'Edit path':'Draw path')+submit('Save road',road.points.length>=2)+
+    (existing?button('deleteRoad','Delete road'):'')+'</div></form>',()=>editor.open('cartography'));
+  $('roadKind').value=road.kind;
+  const read=()=>({...road,name:$('roadName').value.trim(),kind:$('roadKind').value});
+  run('drawRoad',()=>editor.begin(map,'road',{item:read()}));
+  run('roadForm',()=>{
+    const total=map.roads.reduce((n,r)=>n+(r.id===road.id?0:r.points.length),road.points.length);
+    if(total>8192)throw new Error('The road network can hold up to 8,192 anchors. Simplify this or another road.');
+    return saveItem(editor,map,'roads',read());
+  },'submit');
+  if(existing)run('deleteRoad',async()=>{
+    if(await confirmRemoval({title:'Delete '+roadKinds[existing.kind].toLowerCase()+' “'+existing.name+'”?',action:'Delete road',
+      detail:'This removes this path from the party’s map and trip planner. Saved routes keep their paths. Travel estimates use the remaining roads and terrain.'})){
+      await editor.save(map,{roads:map.roads.filter(r=>r.id!==road.id)});
+    }
+  });
 }

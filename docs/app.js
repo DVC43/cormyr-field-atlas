@@ -1,3 +1,4 @@
+import {roadInk,roadNetwork,planTrip,snapToRoad} from './roads.js';
 import {confirmRemoval} from './removals.js';
 import {sampledPath,transformShape} from './path-shape.js';
 import {CartographyLayers} from './cartography.js';
@@ -29,11 +30,12 @@ function layerSection() {
   const summary=(id,title,content)=>'<details data-section="'+id+'" '+(openSections.has(id)?'open':'')+'><summary>'+esc(title)+'</summary><div class="subLayers">'+content+'</div></details>';
   const layers=[...view.overlays];
   if(campaign.mapSettings?.borders?.length)layers.push({id:'borders',name:'Borders'});
+  if(campaign.mapSettings?.roads?.length)layers.push({id:'roads',name:'Highways, roads, and trails'});
   if(campaign.mapSettings?.map_labels?.length)layers.push({id:'labels',name:'Map labels'});
   const controls=layers.length?summary('art','Map Layers',layers.map(a=>switchRow(a.id,a.name)).join('')):'';
   return '<section class="section cartographyControls"><h3>Cartography</h3><div class="btnrow">'+(isDM()?iconBtn('mapKey','book','Map Key'):iconBtn('mapReference','map','Map Reference'))+'</div>'+controls+'</section>';
 }
-let removedRoutePoints=[];
+let removedRoutePoints=[],offRoadPreview=[];
 let world,view,screen='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,hover=null,journal={markers:[],routes:[],notes:[]};
 // Store one key per hidden entry so simultaneous changes in other tabs stay independent.
 const hiddenJournalIds=new Set();
@@ -157,6 +159,7 @@ function renderPanel(){
      routeFields(draft)+'<div class="btnrow routeActions">'+iconBtn('traceMap','route','Add points')+
      '<button type="button" class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>'+(draft.points.length>=2?iconBtn('editPath','route','Edit path'):'')+'</div>'+
      (removedRoutePoints.length?'<div class="pendingRemoval">Route point removed. '+iconBtn('restorePoint','undo','Restore point')+'</div>':'')+
+     (!waterRoute(draft)&&Array.isArray(campaign.mapSettings?.roads)?'<div class="btnrow">'+iconBtn('planTrip','route','Plan trip')+'</div>':'')+
      boatControls(draft)+'<div id="routeStats"></div><div class="btnrow"><button id="saveRoute" class="btn primary" type="submit" '+(draft.points.length<2?'disabled':'')+'>'+
      ic('save')+'Save route</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
    bindRouteTips();updateStats();
@@ -188,6 +191,38 @@ function boatControls(route){
  return '<label>River<select id="riverChoice">'+rivers.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===riverId?'selected':'')+'>'+esc(r.name)+'</option>').join('')+
    '</select></label><div class="btnrow">'+iconBtn('followRiver','route','Follow river')+'</div>';
 }
+function tripStops(){
+ const places=mapKey.places.map(p=>({id:'place-'+p.id,name:p.name,point:[p.x*world.w,p.y*world.h],group:'Map locations'}));
+ const markers=journal.markers.map(m=>({id:'marker-'+m.id,name:m.name,point:m.point,group:'Journal markers'}));
+ return [...places,...markers];
+}
+function openTripPlanner(){
+ syncDraft();
+ const last=draft.points.at(-1);
+ const stops=tripStops();
+ const groups=['Map locations','Journal markers'].map(group=>{
+   const choices=stops.filter(s=>s.group===group).sort((a,b)=>a.name.localeCompare(b.name));
+   return choices.length?'<optgroup label="'+group+'">'+choices.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')+'</optgroup>':'';
+ }).join('');
+ const choose='<option value="">Select a location or marker</option>'+groups;
+ const from=last?'<p>From the last point on this route</p>':'<label>From<select id="tripFrom" required>'+choose+'</select></label>';
+ show('Plan trip','<form id="tripForm">'+from+'<label>To<select id="tripTo" required>'+choose+'</select></label>'+
+   '<p>Prefer roads follows connected highways, roads, and trails. Off-road approaches and gaps use the mapped terrain. Review them with Edit path before saving.</p>'+
+   '<div class="btnrow"><button class="btn primary" type="submit">'+(last?'Append trip':'Build trip')+'</button></div></form>');
+ run('tripForm',()=>{
+   const available=tripStops(),to=available.find(s=>s.id===$('tripTo').value);
+   const from=last?{point:last}:available.find(s=>s.id===$('tripFrom').value);
+   if(!to||!from)throw new Error('Select available endpoints. Add a journal marker for a new destination.');
+   const network=roadNetwork(campaign.mapSettings?.roads,world);
+   const points=planTrip(network,from.point,to.point);
+   const addition=last?points.slice(1):points;
+   if(draft.points.length+addition.length>4000)throw new Error('Save this trip in shorter legs. The route limit is 4,000 points.');
+   draft.points.push(...addition);removedRoutePoints=[];
+   if(!draft.name&&from.name)draft.name=(from.name+' to '+to.name).slice(0,100);
+   action=null;hover=null;$('campaignDialog').close();renderPanel();invalidate(false);
+   notify(network.edges.length?'Trip added. Review the path before saving.':'No roads mapped. Review the direct off-road leg.');
+ },'submit');
+}
 function followClick(p){
  const river=riverPaths(campaign.mapSettings,world).find(r=>r.id===riverId);
  if(!river){action=null;renderPanel();return}
@@ -206,13 +241,13 @@ function followClick(p){
  removedRoutePoints=[];draft.points.push(...leg.points.slice(joins?1:0));followStart=null;action=null;
  renderPanel();invalidate(false);mobilePanel(true);
 }
-function snapCrossing(p){
+function snapLandPoint(p){
  let nearest=p,best=Infinity;
  for(const river of riverPaths(campaign.mapSettings,world))for(const site of river.crossings){
    const point=pointAt(river,site.position*river.length),d=Math.hypot(p[0]-point[0],p[1]-point[1]);
    if(Math.max(Math.abs(p[0]-point[0]),Math.abs(p[1]-point[1]))<=river.markerHalf&&d<best){best=d;nearest=point}
  }
- return nearest;
+ return nearest===p&&view.layers.roads?snapToRoad(roadNetwork(campaign.mapSettings?.roads,world),p,view.scale):nearest;
 }
 function crossingResult(s,pace){
  if(!s.events.length)return '';
@@ -226,6 +261,8 @@ function crossingResult(s,pace){
 
 function statsBox(s,water,pace){return '<div class="resultBox routeCard"><h3>Journey estimate</h3>'+
  '<div class="metric"><span>Distance</span><b>'+s.distance.toFixed(1)+' mi</b></div>'+
+ (s.showRoadMileage?'<div class="metric"><span>On road</span><b>'+s.roadMiles.toFixed(1)+' mi</b></div><div class="metric"><span>Off road</span><b>'+Math.max(0,s.distance-s.roadMiles).toFixed(1)+' mi</b></div>'+
+ (screen==='route'&&s.offRoadSegments.length?'<p class="hint">Dashed route sections are off road. Use Edit path to adjust them.</p>':''):'')+
  '<div class="metric"><span>Base travel</span><b>'+hours(s.distance/pace)+'</b></div>'+
  '<div class="metric"><span>Difficult terrain</span><b>'+(s.valid?'+'+hours(s.extraMiles/pace):'—')+'</b></div>'+(s.outside>0?'<p class="warn">'+s.outside.toFixed(1)+' mi beyond the base map. Terrain estimates cover the mapped region.</p>':'')+(s.unmatched>=.02?'<p class="warn">'+s.unmatched.toFixed(1)+' mi '+(water?'over land. Trace the waterway or split the journey.':'across open water. Split the crossing into a boat leg.')+'</p>':'')+crossingResult(s,pace)+'</div>'}
 const number=n=>Number(n.toFixed(2)).toLocaleString('en-US');
@@ -310,7 +347,7 @@ function marchChecks(day,count){
 function updateStats(){
  if(screen!=='route'||!$('routeStats'))return;
  if(!(Number(draft.pace)>0)){ $('routeStats').textContent='Enter a travel rate.';return }
- const stats=estimate(draft);$('routeStats').innerHTML=routeResults(stats,draft);
+ const stats=estimate(draft);offRoadPreview=stats?.offRoadSegments||[];$('routeStats').innerHTML=routeResults(stats,draft);
 }
 function syncDraft(){
  if(!draft)return;
@@ -367,7 +404,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if
  if (btn.dataset.layer) {const k=btn.dataset.layer;view.layers[k]=!view.layers[k];refreshLayers();return}
  if (act==='mapKey'||act==='mapReference') {mapKey.list();return}
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
- switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);break;
+ switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'planTrip':openTripPlanner();break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);break;
  case 'editPath':editRoutePath();break;
  case 'undo':
    syncDraft();
@@ -410,8 +447,18 @@ function drawOverlay(){decorations.draw(view,campaign.mapSettings,mapControls.ca
    const chosen=action==='follow'&&rivers.find(r=>r.id===riverId);
    if(chosen&&followStart!==null){const p=view.project(...pointAt(chosen,followStart));c.beginPath();c.arc(...p,6,0,2*Math.PI);c.fillStyle='#f0a935';c.fill();c.stroke()}
  }
+ const drawingRoad=mapControls.capture?.type==='road'?mapControls.capture.fields.item.id:null;
+ if(view.layers.roads||drawingRoad){
+   const styles={highway:[3,[]],road:[2.5,[8,5]],trail:[2,[.1,5]]};
+   for(const {road,points} of roadNetwork(campaign.mapSettings?.roads,world).paths){
+     if(road.id===drawingRoad)continue;
+     const [width,dash]=styles[road.kind];drawPath(points,roadInk,width,dash);
+   }
+ }
  for(const r of journal.routes){if(hiddenJournalIds.has(r.id)||(screen==='route'&&r.id===draft.id))continue;const sel=selected?.id===r.id;c.globalAlpha=sel?1:.8;const points=sampledPath(r,false,world);drawPath(points,'#faf3d5',sel?5:3.8);drawPath(points,sel?'#aa4e2b':'#81523b',sel?2.6:1.9,[6,3])}c.globalAlpha=1;
- if(screen==='route'&&mapControls.capture?.type!=='route'){const points=sampledPath(draft,false,world);drawPath(points,'#fff2c5',5);drawPath(points,'#a84c28',2.8);if(hover&&draft.points.length&&action==='route')drawPath([draft.points.at(-1),hover],'#824a35',1.5,[4,4]);for(const p of draft.points){const [x,y]=view.project(...p);c.beginPath();c.arc(x,y,4,0,2*Math.PI);c.fillStyle='#ac5734';c.fill();c.strokeStyle='#fff9df';c.lineWidth=1.6;c.stroke()}}
+ if(screen==='route'&&mapControls.capture?.type!=='route'){const points=sampledPath(draft,false,world);drawPath(points,'#fff2c5',5);drawPath(points,'#a84c28',2.8);
+   for(const stretch of offRoadPreview){drawPath(stretch,'#fff2c5',3.5);drawPath(stretch,'#a84c28',2.8,[5,4])}
+   if(hover&&draft.points.length&&action==='route')drawPath([draft.points.at(-1),hover],'#824a35',1.5,[4,4]);for(const p of draft.points){const [x,y]=view.project(...p);c.beginPath();c.arc(x,y,4,0,2*Math.PI);c.fillStyle='#ac5734';c.fill();c.strokeStyle='#fff9df';c.lineWidth=1.6;c.stroke()}}
  for(const m of journal.markers){
    if(hiddenJournalIds.has(m.id)||(screen==='marker'&&draft.id===m.id))continue;
    pin(m.point,selected?.id===m.id,m.color);
@@ -449,7 +496,7 @@ function updateMarkerTip(){
   markerTip.style.top=clamp(y>height+12?y-height-10:y+14,4,view.h-height-4)+'px';
 }
 function clearMarkerTip(){pointerPosition=null;markerTip.hidden=true}
-function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapCrossing(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05){draft.points.push(p);removedRoutePoints=[]}renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
+function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapLandPoint(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05){draft.points.push(p);removedRoutePoints=[]}renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
  if(action==='place'||action==='move'){syncDraft();draft.point=p;action=null;renderPanel();mobilePanel(true);if(!draft.name)$('itemName').focus();invalidate(false);return}
  if(mapKey.openAt(sx,sy,view))return;
  const marker=journalMarkerAt(sx,sy);if(marker){detail('markers',marker.id);mobilePanel(true)}
@@ -563,10 +610,11 @@ async function refreshCampaign(){
  const next=await loadRecords();
  if(epoch!==readEpoch)return;
  const riversChanged=JSON.stringify(campaign.mapSettings?.rivers)!==JSON.stringify(next.mapSettings?.rivers);
+ const networkInstalled=Array.isArray(campaign.mapSettings?.roads)!==Array.isArray(next.mapSettings?.roads);
  const modesChanged=JSON.stringify(campaign.modes)!==JSON.stringify(next.modes);
  campaign.artwork=next.art;campaign.modes=next.modes;campaign.mapSettings=next.mapSettings;
  syncAbout(next.mapSettings);
- if(screen==='route'&&(modesChanged||riversChanged)){
+ if(screen==='route'&&(modesChanged||riversChanged||networkInstalled)){
    syncDraft();if(action==='follow'){action=null;followStart=null}
    const mode=draft.journey&&next.modes.find(m=>m.id===draft.mode);
    if(mode){draft.journey=journey(mode,draft.journey.pace,draft.journey.extra);draft.pace=rates(draft.journey).hour}
