@@ -46,7 +46,7 @@ export class MapKey {
     this.api=api;
     this.expanded=new Set();this.cards=new EntryDetails();
     $('referenceContent').addEventListener('toggle',e=>{
-      if(e.target.isConnected&&e.target.matches('details[data-symbol]')){
+      if(e.target.isConnected&&e.target.matches('details[data-symbol]:not([data-filtered])')){
         if(e.target.open)this.expanded.add(e.target.dataset.symbol);else this.expanded.delete(e.target.dataset.symbol);
       }
     },true);
@@ -56,7 +56,7 @@ export class MapKey {
     this.epoch=0;
     $('closeReference').onclick=()=>$('referenceDialog').close();
     $('referenceDialog').addEventListener('close',()=>{
-      if(!$('referenceDialog').open){this.page=null;this.epoch++;this.cards.close()}
+      if(!$('referenceDialog').open){this.page=null;this.searchText='';this.visibility='all';this.epoch++;this.cards.close()}
     });
   }
   sync(types,places){
@@ -69,7 +69,7 @@ export class MapKey {
       this.api.loadIcon(k.icon_path).then(img=>{this.icons.set(k.icon_path,img);this.api.redraw()}).catch(()=>this.icons.delete(k.icon_path));
     }
     if(!$('referenceDialog').open||$('removalDialog').open)return;
-    if(this.page==='legend'&&this.listStamp!==this.stamp())this.list();
+    if(this.page==='legend'&&this.listStamp!==this.stamp())this.legendResults();
     if(this.page==='detail'){
       const place=this.places.find(p=>p.id===this.placeId);
       if(!place){this.list();return}
@@ -92,29 +92,47 @@ export class MapKey {
     return JSON.stringify([this.types.map(k=>[k.id,k.version]),this.places.map(p=>[p.id,p.version])]);
   }
   list(){
-    const editing=isDM();
+    const filters='<label>Find a location<input type="search" id="legendSearch" autocomplete="off" value="'+esc(this.searchText)+'"></label>'+
+      (isDM()?'<label>Visibility<select id="legendVisibility"><option value="all">All locations</option><option value="revealed">Revealed</option><option value="hidden">DM only</option></select></label>':'');
+    this.show('legend','Map Legend','<div class="legendFilters">'+filters+'</div>'+
+      (isDM()?'<div class="btnrow">'+button('newKey','New key entry')+'</div>':'')+'<div id="legendResults"></div>');
+    $('legendSearch').oninput=()=>{this.searchText=$('legendSearch').value;this.legendResults()};
+    if(isDM()){
+      $('legendVisibility').value=this.visibility||'all';
+      $('legendVisibility').onchange=()=>{this.visibility=$('legendVisibility').value;this.legendResults()};
+      listen('newKey',()=>this.editType());
+    }
+    this.legendResults();
+  }
+  legendResults(){
+    const editing=isDM(),query=(this.searchText||'').trim().toLocaleLowerCase();
+    const visibility=editing?(this.visibility||'all'):'all';
+    const filtered=Boolean(query)||visibility!=='all';
     this.listStamp=this.stamp();
     const locationsByType=new Map();
     for(const p of this.places){
+      if(!p.name.toLocaleLowerCase().includes(query)||(visibility!=='all'&&p.revealed!==(visibility==='revealed')))continue;
       if(!locationsByType.has(p.type_id))locationsByType.set(p.type_id,[]);
       locationsByType.get(p.type_id).push(p);
     }
-    let body=editing?'<div class="btnrow">'+button('newKey','New key entry')+'</div>':'';
+    let body='';
     for(const [i,k] of this.types.entries()){
       const places=locationsByType.get(k.id)||[];
+      if(filtered&&!places.length)continue;
       const actions=editing?'<div class="btnrow legendActions">'+button('editType-'+i,'Edit key entry')+button('placeType-'+i,'Place on map')+
         '<button type="button" class="btn" id="locateType-'+i+'" '+(places.length?'':'disabled')+' aria-label="Locate '+esc(k.label)+' on map">Locate</button></div>':'';
       const rows=places.map(p=>'<li><div><button class="backbtn detailLink" type="button" data-place="'+esc(p.id)+'">'+esc(p.name)+'</button>'+
         (editing?'<small class="legendVisibility">'+(p.revealed?'Revealed':'DM only')+'</small>':'')+'</div>'+
         '<button class="btn" type="button" data-locate="'+esc(p.id)+'" aria-label="Show '+esc(p.name)+' on map">Show on map</button></li>');
       const locations=places.length?'<details id="locations-'+i+'" class="symbolLocations" data-symbol="'+esc(k.id)+'" '+
-        (this.expanded.has(k.id)?'open':'')+'><summary>View locations ('+places.length+')</summary><ul>'+rows.join('')+'</ul></details>':'<p class="hint">No placed locations yet.</p>';
+        (filtered?'open data-filtered':this.expanded.has(k.id)?'open':'')+'><summary>View locations ('+places.length+')</summary><ul>'+rows.join('')+'</ul></details>':'<p class="hint">No placed locations yet.</p>';
       body+='<section class="keyItem">'+image(k.icon_path,'','keyIcon')+'<div><h3>'+esc(k.label)+'</h3>'+
         (k.details?prose(k.details):'')+actions+locations+'</div></section>';
     }
-    if(!this.types.length)body+=prose(editing?'Add a key entry to choose its icon and location fields.':'Symbols appear here when a location is revealed on the map.');
-    this.show('legend','Map Legend',body);
-    $('referenceContent').querySelectorAll('[data-place],[data-locate]').forEach(btn=>{
+    if(filtered&&!body)body='<p role="status">No matching locations.</p>';
+    else if(!this.types.length)body+=prose(editing?'Add a key entry to choose its icon and location fields.':'Symbols appear here when a location is revealed on the map.');
+    const results=$('legendResults');results.innerHTML=body;loadImages(results);
+    results.querySelectorAll('[data-place],[data-locate]').forEach(btn=>{
       btn.onclick=()=>{
         const p=this.places.find(v=>v.id===(btn.dataset.place||btn.dataset.locate));
         if(!p)return;
@@ -123,8 +141,8 @@ export class MapKey {
       };
     });
     if(!editing)return;
-    listen('newKey',()=>this.editType());
     this.types.forEach((k,i)=>{
+      if(filtered&&!locationsByType.has(k.id))return;
       listen('editType-'+i,()=>this.editType(k));
       listen('placeType-'+i,()=>this.choose((x,y)=>this.editPlace(k,{x,y})));
       const places=locationsByType.get(k.id)||[];
@@ -220,7 +238,7 @@ export class MapKey {
     const section=kind=>sections.find(s=>s.kind===kind);
     const link=referenceURL(place.reference);
     let body='<div class="keyItem">'+image(k.icon_path,'','keyIcon')+'<p>'+esc(k.label)+(isDM()?' · '+(place.revealed?'Revealed':'DM only'):'')+'</p></div>'+
-      '<div class="btnrow">'+button('locatePlace','Show on map')+(isDM()?button('editPlace','Edit location')+button('movePlace','Move location')+button('deletePlace','Delete location'):'')+'</div>'+
+      '<div class="btnrow">'+button('locatePlace','Show on map')+(!campaign.preview?button('planFromPlace','Plan trip from here'):'')+(isDM()?button('editPlace','Edit location')+button('movePlace','Move location')+button('deletePlace','Delete location'):'')+'</div>'+
       prose(place.pc_details)+(link?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(link)+'">Open reference link</a></p>':'')+
       (isDM()&&secret?.dm_details?'<h3>DM only</h3>'+prose(secret.dm_details):'');
     const enabled=place.enabled_fields??k.enabled;
@@ -244,6 +262,7 @@ export class MapKey {
     if(pending)$('locationNote').value=pending.text;
     if(focused){$('locationNote').focus({preventScroll:true});$('locationNote').setSelectionRange(...cursor)}
     listen('locatePlace',()=>this.locate(place));
+    if($('planFromPlace'))listen('planFromPlace',()=>this.api.planFrom(place));
     if(isDM()){
       listen('editPlace',()=>this.editPlace(k,place,sections,secret,entries));
       listen('deletePlace',async()=>{

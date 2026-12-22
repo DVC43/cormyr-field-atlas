@@ -8,7 +8,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {referenceURL, linkedNotes} from './links.js';
-import {MapKey} from './map-key.js?v=6db2a3303724';
+import {MapKey} from './map-key.js?v=be4d048086d7';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -172,7 +172,8 @@ function renderPanel(){
   if(route){stats=estimate(item);html+='<p class="hint">'+esc(item.journey?.profile.name||oldModes[item.mode])+' · '+number(item.pace)+' mph</p>'+routeResults(stats,item)}
 
   else{if(item.note)html+='<p class="noteText">'+linkedNotes(item.note,esc)+'</p>';if(referenceURL(item.url))html+='<p><a href="'+esc(referenceURL(item.url))+'" target="_blank" rel="noopener noreferrer">'+ic('link')+' Open reference</a></p>'}
-  const locate=selected.type==='notes'?'':mapVisibilityControl(item)+iconBtn('locate','fit','Locate');
+  const locate=note?'':mapVisibilityControl(item)+iconBtn('locate','fit','Locate')+
+    (!route&&!campaign.preview?iconBtn('planFromMarker','route','Plan trip from here'):'');
   html+='<p class="hint">'+esc(accountLabel(item.owner_email))+(canEditJournal(item)?'':' · Read only')+'</p>';
   if(canEditJournal(item)){
     html+='<div class="btnrow">'+iconBtn('edit','edit','Edit')+(selected.type==='markers'?iconBtn('moveSaved','crosshair','Move'):'')+locate+'</div><hr class="divider"><div class="btnrow">'+iconBtn('remove','trash','Delete','danger')+'</div>';
@@ -198,9 +199,18 @@ function tripStops(){
  const markers=journal.markers.map(m=>({id:'marker-'+m.id,name:m.name,point:m.point,group:'Journal markers'}));
  return [...places,...markers];
 }
-function openTripPlanner(){
- syncDraft();
- const last=draft.points.at(-1);
+function landMode(){return campaign.modes.find(mode=>mode.medium==='land')}
+function newRoute(mode){
+ const plan=journey(mode);
+ return {name:'',mode:mode.id,pace:rates(plan).hour,journey:plan,points:[]};
+}
+function openTripPlanner(originId=null){
+ if(originId){
+   if(campaign.preview)return;
+   if(draft){show('Plan trip','<p>Save or cancel the current edit before starting a new trip.</p>');return}
+   if(!landMode()){show('Plan trip','<p>The DM can add a land travel mode in Travel settings to enable trip planning.</p>');return}
+ }else syncDraft();
+ const last=originId?null:draft.points.at(-1);
  const stops=tripStops();
  const groups=['Map locations','Journal markers'].map(group=>{
    const choices=stops.filter(s=>s.group===group).sort((a,b)=>a.name.localeCompare(b.name));
@@ -211,6 +221,10 @@ function openTripPlanner(){
  show('Plan trip','<form id="tripForm">'+from+'<label>To<select id="tripTo" required>'+choose+'</select></label>'+
    '<p>Prefer roads follows connected highways, roads, and trails. Off-road approaches and gaps use the mapped terrain. Review them with Edit path before saving.</p>'+
    '<div class="btnrow"><button class="btn primary" type="submit">'+(last?'Append trip':'Build trip')+'</button></div></form>');
+ if(originId){
+   $('tripFrom').value=originId;
+   $('tripTo').focus();
+ }
  run('tripForm',()=>{
    const available=tripStops(),to=available.find(s=>s.id===$('tripTo').value);
    const from=last?{point:last}:available.find(s=>s.id===$('tripFrom').value);
@@ -218,10 +232,16 @@ function openTripPlanner(){
    const network=roadNetwork(campaign.mapSettings?.roads,world);
    const points=planTrip(network,from.point,to.point);
    const addition=last?points.slice(1):points;
-   if(draft.points.length+addition.length>4000)throw new Error('Save this trip in shorter legs. The route limit is 4,000 points.');
+   if((originId?0:draft.points.length)+addition.length>4000)throw new Error('Save this trip in shorter legs. The route limit is 4,000 points.');
+   if(originId){
+     const mode=landMode();
+     if(!mode)throw new Error('This trip needs an available land travel mode.');
+     draft=newRoute(mode);screen='route';selected=null;
+     if($('referenceDialog').open)$('referenceDialog').close();
+   }
    draft.points.push(...addition);removedRoutePoints=[];
    if(!draft.name&&from.name)draft.name=(from.name+' to '+to.name).slice(0,100);
-   action=null;hover=null;$('campaignDialog').close();renderPanel();invalidate(false);
+   action=null;hover=null;$('campaignDialog').close();renderPanel();mobilePanel(true);invalidate(false);
    notify(network.edges.length?'Trip added. Review the path before saving.':'No roads mapped. Review the direct off-road leg.');
  },'submit');
 }
@@ -251,10 +271,11 @@ function snapLandPoint(p){
  }
  return nearest===p&&view.layers.roads?snapToRoad(roadNetwork(campaign.mapSettings?.roads,world),p,view.scale):nearest;
 }
+const crossingLabel=e=>e.river+' · '+(e.type?e.type+' · '+e.minutes+' min':'Unmarked crossing — DM ruling required');
 function crossingResult(s,pace){
  if(!s.events.length)return '';
  const minutes=s.events.reduce((sum,e)=>sum+(e.minutes||0),0);
- const list=s.events.map(e=>'<li>'+esc(e.river)+' · '+(e.type?esc(e.type)+' · '+e.minutes+' min':'Unmarked crossing — DM ruling required')+'</li>').join('');
+ const list=s.events.map(e=>'<li>'+esc(crossingLabel(e))+'</li>').join('');
  const unknown=s.events.some(e=>e.minutes===null);
  return '<h4>River crossings</h4><ul>'+list+'</ul><div class="metric"><span>Known crossing delays</span><b>'+hours(minutes/60)+'</b></div>'+
    (s.valid?'<div class="metric"><span>Travel and known delays at hourly rate</span><b>'+hours((s.distance+s.extraMiles)/pace+minutes/60)+'</b></div>':'')+
@@ -314,16 +335,8 @@ function routeDistanceLabel(route){
  const scale=campaign.mapSettings?.miles_per_unit;
  return scale?(lengthOf(sampledPath(route,false,world))*scale).toFixed(1)+' mi':'Scale unset';
 }
-function routeResults(stats,route){
- if(!stats)return '<p class="warn">The DM must set the campaign distance scale in Campaign → Map setup before this route can be measured.</p>';
- const plan=route.journey,water=plan?plan.profile.medium==='water':route.mode==='boat';
- const metrics=statsBox(stats,water,route.pace);
- if(!plan)return metrics;
+function dailyTravelPlan(stats,plan){
  const rate=rates(plan);
- const pace=plan.profile.use_paces?paces[plan.pace]:null;
- let html='<div class="resultBox routeCard"><h3>'+(pace?pace.name+' pace':'Fixed speed')+'</h3><p>'+
-   number(rate.day)+' miles per 8-hour day</p>'+(pace?.effect?'<p class="hint">'+esc(pace.effect)+'</p>':'')+'</div>';
- if(!stats.valid||!stats.distance)return html+metrics;
  const work=stats.distance+stats.extraMiles;
  const schedule=stats.events.some(e=>e.minutes>0)?crossingItinerary(work,rate,plan.extra,stats.events):itinerary(work,rate.day,rate.hour,plan.extra);
  const {fullDays,lastHours,lastSaves,days}=schedule;
@@ -331,20 +344,73 @@ function routeResults(stats,route){
  if(fullDays)parts.push(fullDays+' full '+(fullDays===1?'day':'days'));
  if(lastHours||!fullDays)parts.push(lastHours+(lastHours===1?' hr':' hrs'));
  else if(days>fullDays)parts.push('less than 1 hr');
- html+='<div class="resultBox routeCard dailyPlan"><h3>Daily travel plan</h3>'+
-   '<p class="travelDays">'+days+' travel '+(days===1?'day':'days')+'</p><p>'+parts.join(' + ')+'</p>';
- if(pace&&schedule.checks){
-   for(const {first,last,saves} of schedule.checks)html+=marchChecks(first===last?'Day '+first:'Days '+first+'–'+last,saves);
- }else if(pace){
-   if(fullDays&&plan.extra)html+=marchChecks('Each full day',plan.extra);
-   if(lastSaves)html+=marchChecks('Day '+(fullDays+1),lastSaves);
-   if(plan.extra&&!fullDays&&!lastSaves)html+='<p>No forced-march saves on this itinerary.</p>';
+ const checks=[];
+ function addChecks(day,count){
+   if(count)checks.push({day,saves:Array.from({length:count},(_,i)=>'end of hr '+(9+i)+' (DC '+(11+i)+')')});
  }
+ if(schedule.checks){
+   for(const {first,last,saves} of schedule.checks)addChecks(first===last?'Day '+first:'Days '+first+'–'+last,saves);
+ }else{
+   if(fullDays)addChecks('Each full day',plan.extra);
+   addChecks('Day '+(fullDays+1),lastSaves);
+ }
+ return {days:days+' travel '+(days===1?'day':'days'),duration:parts.join(' + '),checks,
+   showNoSaves:plan.extra&&!schedule.checks&&!fullDays&&!lastSaves};
+}
+function routeResults(stats,route){
+ if(!stats)return '<p class="warn">The DM must set the campaign distance scale in Campaign → Map setup before this route can be measured.</p>';
+ const plan=route.journey,water=plan?plan.profile.medium==='water':route.mode==='boat';
+ const metrics=statsBox(stats,water,route.pace)+(stats.distance>0?'<div class="btnrow"><button type="button" class="btn" data-act="copyTravel">Copy travel summary</button></div>':'');
+ if(!plan)return metrics;
+ const rate=rates(plan);
+ const pace=plan.profile.use_paces?paces[plan.pace]:null;
+ let html='<div class="resultBox routeCard"><h3>'+(pace?pace.name+' pace':'Fixed speed')+'</h3><p>'+
+   number(rate.day)+' miles per 8-hour day</p>'+(pace?.effect?'<p class="hint">'+esc(pace.effect)+'</p>':'')+'</div>';
+ if(!stats.valid||!stats.distance)return html+metrics;
+ const day=dailyTravelPlan(stats,plan);
+ html+='<div class="resultBox routeCard dailyPlan"><h3>Daily travel plan</h3>'+
+   '<p class="travelDays">'+day.days+'</p><p>'+day.duration+'</p>';
+ for(const {day:label,saves} of day.checks){
+   html+='<p class="marchDay">'+label+'</p><ul class="marchChecks">'+saves.map(text=>'<li>'+text+'</li>').join('')+'</ul>';
+ }
+ if(day.showNoSaves)html+='<p>No forced-march saves on this itinerary.</p>';
  return html+'</div>'+metrics;
 }
-function marchChecks(day,count){
- const checks=Array.from({length:count},(_,i)=>'<li>end of hr '+(9+i)+' (DC '+(11+i)+')</li>');
- return '<p class="marchDay">'+day+'</p><ul class="marchChecks">'+checks.join('')+'</ul>';
+function travelSummary(route,stats){
+ const plan=route.journey;
+ const heading=[route.name.trim()||'Traced route',stats.distance.toFixed(1)+' mi'];
+ const lines=[];
+ if(plan&&stats.valid){
+   const {duration,days,checks}=dailyTravelPlan(stats,plan);
+   heading.push(days,duration);
+   for(const {day,saves} of checks)lines.push('Forced march · '+day+' · '+saves.join(', '));
+ }else if(stats.valid){
+   const delays=stats.events.reduce((sum,e)=>sum+(e.minutes||0),0);
+   heading.push(hours((stats.distance+stats.extraMiles)/route.pace+delays/60)+' at saved hourly rate');
+ }else{
+   lines.push('Incomplete estimate · '+[stats.outside>=.02?'Route leaves the mapped area.':'',
+     stats.unmatched>=.02?(waterRoute(route)?'Boat route crosses land.':'Land route crosses open water.'):''].filter(Boolean).join(' '));
+ }
+ const mode=plan?.profile.name||oldModes[route.mode];
+ const pace=plan?.profile.use_paces?paces[plan.pace].name+' pace':number(Number(route.pace))+' mph';
+ const details=[mode,pace];
+ if(stats.showRoadMileage)details.push(stats.roadMiles.toFixed(1)+' mi on road',Math.max(0,stats.distance-stats.roadMiles).toFixed(1)+' mi off road');
+ for(const event of stats.events)lines.push(crossingLabel(event));
+ if(stats.events.some(e=>e.minutes===null))lines.push('Estimate excludes delays awaiting a DM ruling.');
+ return [heading.join(' · '),details.join(' · '),...lines].join('\n');
+}
+async function copyTravelSummary(route){
+ if(!route)return;
+ const stats=estimate(route);
+ if(!stats?.distance||!(Number(route.pace)>0)){notify('A measured route is needed to copy a summary.');return}
+ const text=travelSummary(route,stats);
+ try{
+   await navigator.clipboard.writeText(text);
+   notify('Travel summary copied.');
+ }catch{
+   show('Copy travel summary','<label>Select and copy the travel summary<textarea id="summaryText" rows="7" readonly>'+esc(text)+'</textarea></label>');
+   $('summaryText').select();
+ }
 }
 function updateStats(){
  if(screen!=='route'||!$('routeStats'))return;
@@ -367,10 +433,8 @@ function start(type,item=null){
  if(type==='route'&&!item&&!campaign.modes.length){notify('The DM can add a travel mode in Campaign → Travel settings.');return}
  screen=type;removedRoutePoints=[];
  if(item)draft=structuredClone(item);
- else if(type==='route'){
-   const plan=journey(campaign.modes[0]);
-   draft={name:'',mode:plan.profile.id,pace:rates(plan).hour,journey:plan,points:[]};
- }else draft={name:'',note:'',url:'',point:null};
+ else if(type==='route')draft=newRoute(campaign.modes[0]);
+ else draft={name:'',note:'',url:'',point:null};
  action=type==='note'?null:type==='route'?'route':draft.point?null:'place';
  renderPanel();invalidate(false);if(action&&isMobile())mobilePanel(false);
 }
@@ -408,6 +472,8 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if
  if (act==='mapLegend') {mapKey.list();return}
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
  switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'planTrip':openTripPlanner();break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);break;
+ case 'planFromMarker':if(selected?.type==='markers'&&it)openTripPlanner('marker-'+it.id);break;
+ case 'copyTravel':await copyTravelSummary(screen==='route'?draft:it);break;
  case 'editPath':editRoutePath();break;
  case 'undo':
    syncDraft();
@@ -613,6 +679,7 @@ async function updateArtwork(epoch=readEpoch){
  }
 }
 const mapKey=new MapKey({
+  planFrom:p=>openTripPlanner('place-'+p.id),
   refresh:refreshCampaign, notify, loadIcon:path=>loadArt(path,''), redraw:()=>invalidate(false),
   choosePoint(){setScreen('atlas');action='keyPlace';updatePrompt();mobilePanel(false);canvas.focus()},
   locate(p){view.cam.x=p.x*world.w;view.cam.y=p.y*world.h;view.cam.zoom=view.limitZoom(Math.max(2,view.cam.zoom));mobilePanel(false);invalidate()}

@@ -138,3 +138,7 @@ a,summary,.detailLink,.settingsList button,.artStack [id^="art-"],#aboutBtn span
 .legendVisibility{display:block;color:var(--muted);font-size:.8rem}
 #referenceContent .legendActions{flex-wrap:wrap;overflow:visible}
 #referenceContent .symbolLocations li>div{min-width:0}
+
+.legendFilters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.legendFilters label{flex:1 1 10rem;margin:0}
+.legendFilters label:first-child{flex-grow:2}
