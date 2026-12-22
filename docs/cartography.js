@@ -1,3 +1,4 @@
+import {confirmRemoval} from './removals.js';
 import {sampledPath} from './path-shape.js';
 import {colorField,bindColorField} from './atlas-dialogs.js';
 import {escape as esc,show,run,settingsList} from './campaign-panel.js';
@@ -79,7 +80,11 @@ function saveItem(editor,map,key,item){
 }
 function bindDelete(editor,map,key,item){
   if($('removeFeature'))run('removeFeature',async()=>{
-    if(confirm('Delete '+item.name+'?'))await editor.save(map,{[key]:map[key].filter(i=>i.id!==item.id)});
+    const border=key==='borders',kind=border?'border':'map label';
+    if(await confirmRemoval({title:'Delete '+kind+' “'+map[key].find(i=>i.id===item.id).name+'”?',action:'Delete '+kind,
+      detail:border?'This removes the territory outline and its name from the party’s map. Travel estimates stay the same.':'This removes the lettering from the party’s map.'})){
+      await editor.save(map,{[key]:map[key].filter(i=>i.id!==item.id)});
+    }
   });
 }
 export function borderForm(editor,map,b){

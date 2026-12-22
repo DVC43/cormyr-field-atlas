@@ -1,3 +1,4 @@
+import {confirmRemoval} from './removals.js';
 import {sampledPath,transformShape} from './path-shape.js';
 import {CartographyLayers} from './cartography.js';
 import {riverPaths,pointAt,projectPoint,followRiver,drawRivers} from './rivers.js';
@@ -6,7 +7,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {referenceURL, linkedNotes} from './links.js';
-import {MapKey} from './map-key.js?v=e856216f0fe4';
+import {MapKey} from './map-key.js?v=008f11eb34b7';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -32,6 +33,7 @@ function layerSection() {
   const controls=layers.length?summary('art','Map Layers',layers.map(a=>switchRow(a.id,a.name)).join('')):'';
   return '<section class="section cartographyControls"><h3>Cartography</h3><div class="btnrow">'+(isDM()?iconBtn('mapKey','book','Map Key'):iconBtn('mapReference','map','Map Reference'))+'</div>'+controls+'</section>';
 }
+let removedRoutePoints=[];
 let world,view,screen='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,hover=null,journal={markers:[],routes:[],notes:[]};
 // Store one key per hidden entry so simultaneous changes in other tabs stay independent.
 const hiddenJournalIds=new Set();
@@ -154,6 +156,7 @@ function renderPanel(){
      '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+
      routeFields(draft)+'<div class="btnrow routeActions">'+iconBtn('traceMap','route','Add points')+
      '<button type="button" class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>'+(draft.points.length>=2?iconBtn('editPath','route','Edit path'):'')+'</div>'+
+     (removedRoutePoints.length?'<div class="pendingRemoval">Route point removed. '+iconBtn('restorePoint','undo','Restore point')+'</div>':'')+
      boatControls(draft)+'<div id="routeStats"></div><div class="btnrow"><button id="saveRoute" class="btn primary" type="submit" '+(draft.points.length<2?'disabled':'')+'>'+
      ic('save')+'Save route</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
    bindRouteTips();updateStats();
@@ -168,7 +171,7 @@ function renderPanel(){
   const locate=selected.type==='notes'?'':mapVisibilityControl(item)+iconBtn('locate','fit','Locate');
   html+='<p class="hint">'+esc(accountLabel(item.owner_email))+(canEditJournal(item)?'':' · Read only')+'</p>';
   if(canEditJournal(item)){
-    html+='<div class="btnrow">'+iconBtn('edit','edit','Edit')+(selected.type==='markers'?iconBtn('moveSaved','crosshair','Move'):'')+locate+'</div><hr class="divider"><div class="btnrow">'+iconBtn('remove','trash','Delete','danger')+'</div><div id="confirmBox" hidden><p class="warn">Delete this entry from the journal?</p><div class="btnrow">'+iconBtn('deleteYes','trash','Delete','danger')+iconBtn('deleteNo','x','Keep')+'</div></div>';
+    html+='<div class="btnrow">'+iconBtn('edit','edit','Edit')+(selected.type==='markers'?iconBtn('moveSaved','crosshair','Move'):'')+locate+'</div><hr class="divider"><div class="btnrow">'+iconBtn('remove','trash','Delete','danger')+'</div>';
   }else if(locate)html+='<div class="btnrow">'+locate+'</div>';
   panel.innerHTML=html+'</div>';
   if(locate)panel.querySelector('[data-act="locate"]').disabled=hiddenJournalIds.has(item.id);
@@ -200,7 +203,7 @@ function followClick(p){
  for(const [i,bend] of Object.entries(leg.bends||{})){
    draft.bends??={};draft.bends[offset+Number(i)]=bend;
  }
- draft.points.push(...leg.points.slice(joins?1:0));followStart=null;action=null;
+ removedRoutePoints=[];draft.points.push(...leg.points.slice(joins?1:0));followStart=null;action=null;
  renderPanel();invalidate(false);mobilePanel(true);
 }
 function snapCrossing(p){
@@ -263,7 +266,7 @@ function editRoutePath(){
  mapControls.begin(campaign.mapSettings,'route',{shape,done(result){
    if(result){
      const edited=transformShape(result,p=>fromCanvasFraction(p,world));
-     draft.points=edited.points;draft.bends=edited.bends;
+     removedRoutePoints=[];draft.points=edited.points;draft.bends=edited.bends;
    }
    renderPanel();invalidate(false);mobilePanel(true);
  }});
@@ -323,7 +326,7 @@ function centerItem(){const item=getSelected();if(!item||selected.type==='notes'
 // Start editors without rendering until their draft exists.
 function start(type,item=null){
  if(type==='route'&&!item&&!campaign.modes.length){notify('The DM can add a travel mode in Campaign → Travel settings.');return}
- screen=type;
+ screen=type;removedRoutePoints=[];
  if(item)draft=structuredClone(item);
  else if(type==='route'){
    const plan=journey(campaign.modes[0]);
@@ -367,10 +370,27 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if
  switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);break;
  case 'editPath':editRoutePath();break;
  case 'undo':
-   syncDraft();draft.points.pop();
+   syncDraft();
+   removedRoutePoints.push({bend:draft.bends?.[draft.points.length-2],point:draft.points.at(-1)});
+   draft.points.pop();
    if(draft.bends)delete draft.bends[draft.points.length-1];
    renderPanel();invalidate(false);break;
- case 'edit':start({routes:'route',markers:'marker',notes:'note'}[selected.type],it);break;case 'moveSaved':start('marker',it);action='move';updatePrompt();mobilePanel(false);break;case 'locate':centerItem();mobilePanel(false);break;case 'remove':$('confirmBox').hidden=false;break;case 'deleteNo':$('confirmBox').hidden=true;break;case 'deleteYes':if(await saveItem(selected.type,it,true)){setScreen('journal');notify('Deleted from field journal.')}break}
+ case 'restorePoint':{
+   const last=removedRoutePoints.pop();if(!last)break;
+   syncDraft();
+   if(last.bend){draft.bends??={};draft.bends[draft.points.length-1]=last.bend}
+   draft.points.push(last.point);renderPanel();invalidate(false);break;
+ }
+ case 'edit':start({routes:'route',markers:'marker',notes:'note'}[selected.type],it);break;case 'moveSaved':start('marker',it);action='move';updatePrompt();mobilePanel(false);break;case 'locate':centerItem();mobilePanel(false);break;case 'remove':{
+   if(!it||btn.disabled||!canEditJournal(it))break;
+   const type=selected.type,kind={routes:'route',markers:'marker',notes:'note'}[type];
+   const choice=confirmRemoval({title:'Delete '+kind+' “'+it.name+'”?',action:'Delete '+kind,
+     detail:'This removes the saved '+kind+' from the Field Journal'+(type==='notes'?'.':' and its '+(type==='routes'?'path':'pin')+' from the map.')});
+   btn.disabled=true;
+   try{if(await choice&&await saveItem(type,it,true)){setScreen('journal');notify('Deleted from field journal.')}}
+   finally{btn.disabled=false}
+   break;
+ }}
 });
 function workspaceTab(next){if(!world)return;mapControls.interrupted();if(next==='atlas'&&['marker','route'].includes(screen)&&isMobile()){mobilePanel(true);return}if(screen!==next)setScreen(next);mobilePanel(true)}
 $('atlasTab').onclick=()=>workspaceTab('atlas');$('journalTab').onclick=()=>workspaceTab('journal');$('toolsBtn').onclick=()=>mobilePanel(true);
@@ -429,7 +449,7 @@ function updateMarkerTip(){
   markerTip.style.top=clamp(y>height+12?y-height-10:y+14,4,view.h-height-4)+'px';
 }
 function clearMarkerTip(){pointerPosition=null;markerTip.hidden=true}
-function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapCrossing(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05)draft.points.push(p);renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
+function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapCrossing(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05){draft.points.push(p);removedRoutePoints=[]}renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
  if(action==='place'||action==='move'){syncDraft();draft.point=p;action=null;renderPanel();mobilePanel(true);if(!draft.name)$('itemName').focus();invalidate(false);return}
  if(mapKey.openAt(sx,sy,view))return;
  const marker=journalMarkerAt(sx,sy);if(marker){detail('markers',marker.id);mobilePanel(true)}
@@ -559,7 +579,7 @@ async function refreshCampaign(){
  if(epoch!==readEpoch)return;
  view.compose();
  if(screen==='route')updateStats();
- if(screen==='atlas'||screen==='journal'||screen==='detail')renderPanel();
+ if(!$('removalDialog').open&&['atlas','journal','detail'].includes(screen))renderPanel();
  invalidate();
 }
 const api={refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,notify,redraw:()=>invalidate(false),

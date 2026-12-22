@@ -1,4 +1,5 @@
-import {groups,entriesFor,entryList,editEntries,bindEntryEditors,readEntries,photo,loadImages,EntryDetails} from './place-entries.js?v=c74fb1e3a9d6';
+import {confirmRemoval,bindImageRemoval} from './removals.js';
+import {groups,entriesFor,entryList,editEntries,bindEntryEditors,readEntries,photo,loadImages,EntryDetails} from './place-entries.js?v=cf4152ccde82';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc} from './campaign-panel.js';
@@ -25,8 +26,7 @@ function listen(id,handler,event='click'){
     if(el.dataset.busy)return;
     el.dataset.busy='1';
     const submit=event==='submit'?el.querySelector('[type="submit"]'):el;
-    submit.disabled=true;
-    try{await handler()}catch(err){if(el.isConnected)$('keyStatus').textContent=err.message}
+    try{const task=handler();submit.disabled=true;await task}catch(err){if(el.isConnected)$('keyStatus').textContent=err.message}
     finally{delete el.dataset.busy;submit.disabled=false}
   });
 }
@@ -68,7 +68,7 @@ export class MapKey {
       this.icons.set(k.icon_path,null);
       this.api.loadIcon(k.icon_path).then(img=>{this.icons.set(k.icon_path,img);this.api.redraw()}).catch(()=>this.icons.delete(k.icon_path));
     }
-    if(!$('referenceDialog').open)return;
+    if(!$('referenceDialog').open||$('removalDialog').open)return;
     if(['key','reference','locations'].includes(this.page)){
       if(this.listStamp!==this.stamp(this.page))this.list(this.page);
     }
@@ -168,11 +168,12 @@ export class MapKey {
       '<fieldset><legend>Optional location fields</legend>'+Object.entries(options).map(([id,title])=>check('enable-'+id,title,enabled.includes(id))).join('')+'</fieldset>'+
       '<div id="keyDefault">'+image(k?.image_path,'Current default image','keyPhoto')+fileInput('typeImage','Default location image (optional)')+(k?.image_path?check('clearDefault','Remove default image',false):'')+'</div>'+
       '<div class="btnrow"><button type="submit" class="btn primary">Save key entry</button>'+(k?button('deleteKey','Delete key type'):'')+'</div></form>',()=>this.list());
+    bindImageRemoval($('clearDefault'),$('typeImage'));
     if(k)listen('deleteKey',()=>this.deleteType(k));
     const toggle=()=>$('keyDefault').hidden=!$('enable-image').checked;
     toggle();$('enable-image').onchange=toggle;
     listen('keyForm',async()=>{
-      const icon=$('keyIcon').files[0],file=$('typeImage').files[0];
+      const icon=$('keyIcon').files[0],file=$('clearDefault')?.checked?null:$('typeImage').files[0];
       const fields={label:$('keyLabel').value.trim(),details:$('keyDetails').value,enabled:Object.keys(options).filter(id=>$('enable-'+id).checked)};
       const previous=$('clearDefault')?.checked?null:k?.image_path;
       fields.image_path=fields.enabled.includes('image')?(file?await uploadImage(file):previous||null):null;
@@ -185,8 +186,8 @@ export class MapKey {
     if(!isDM())return;
     const placements=this.places.filter(p=>p.type_id===k.id);
     const count=placements.length;
-    const scope=count===1?'its 1 placed location':'all '+count+' placed locations';
-    if(!confirm('Delete the “'+k.label+'” key type and '+scope+'? Party notes will move to the field journal under their original authors.'))return;
+    const scope=count?'This also deletes '+count+' placed '+(count===1?'location':'locations')+' and their location details, including establishment and NPC entries. Party notes move to the Field Journal under their original authors.':'This icon has no placed locations.';
+    if(!await confirmRemoval({title:'Delete Map Key type “'+k.label+'”?',action:'Delete key type',detail:scope,items:placements.map(p=>p.name)}))return;
     const expected=Object.fromEntries(placements.map(p=>[p.id,p.version]));
     const archived=checked(await db.rpc('atlas_delete_key_type',{key_id:k.id,expected_version:k.version,expected_places:expected}));
     await this.api.refresh();this.list();
@@ -218,7 +219,7 @@ export class MapKey {
     const [sections,secret,notes,entries]=records;
     if(token!==this.epoch||!$('referenceDialog').open)return;
     const stamp=JSON.stringify([place.id,place.version,k.version,entries,notes.map(n=>[n.id,n.version])]);
-    if(background&&this.detailStamp===stamp)return;
+    if(background&&(this.detailStamp===stamp||$('removalDialog').open))return;
     this.detailStamp=stamp;
     const focused=background&&document.activeElement?.id==='locationNote';
     const cursor=focused?[$('locationNote').selectionStart,$('locationNote').selectionEnd]:null;
@@ -255,7 +256,11 @@ export class MapKey {
     if(isDM()){
       listen('editPlace',()=>this.editPlace(k,place,sections,secret,entries));
       listen('deletePlace',async()=>{
-        if(!confirm('Delete '+place.name+' from the map? Party notes will move to the field journal under their original authors. The Map Key icon will stay available.'))return;
+        const archive=notes.length===1?'1 party note moves':notes.length+' party notes move';
+        if(!await confirmRemoval({title:'Delete location “'+place.name+'”?',action:'Delete location',
+          detail:'This removes the placement and its location details. The '+k.label+' icon stays in the Map Key.'+
+            (notes.length?' '+archive+' to the Field Journal with original authorship.':' This location has no party notes.'),
+          items:entries.map(e=>groups[e.kind].one+' · '+(e.name||'Unnamed'))}))return;
         const archived=checked(await db.rpc('atlas_delete_place',{place:place.id,expected_version:place.version}));
         await this.api.refresh();this.list(this.placeList());
         this.api.notify('Location deleted. '+archived+' party '+(archived===1?'note':'notes')+' moved to the field journal.');
@@ -271,7 +276,8 @@ export class MapKey {
         await this.detail(place);
       },'submit');
       if(prior)listen('deleteNote',async()=>{
-        if(!confirm('Delete your note on '+place.name+'?'))return;
+        if(!await confirmRemoval({title:'Delete your note on “'+place.name+'”?',action:'Delete note',
+          detail:'This removes your saved note from this location for everyone in the party.'}))return;
         await change('atlas_place_notes',{},prior,true);await this.detail(place);
       });
     }
@@ -298,6 +304,7 @@ export class MapKey {
       showFields();
     };
     for(const kind of kinds)$('field-'+kind).onchange=()=>{$('inheritFields').checked=false;showFields()};
+    bindImageRemoval($('clearPlaceImage'),$('placeImage'));
     bindEntryEditors($('placeForm'));
     const id=p.id||crypto.randomUUID();
     listen('placeForm',async()=>{
@@ -311,7 +318,7 @@ export class MapKey {
         dm_details:$('dmDetails').value,reference,enabled_fields:$('inheritFields').checked?null:selected(),sections:{}};
       for(const kind of selected()){
         if(kind==='image'){
-          const file=$('placeImage').files[0];
+          const file=$('clearPlaceImage')?.checked?null:$('placeImage').files[0];
           payload.sections.image=file?await uploadImage(file):$('clearPlaceImage')?.checked?null:priorImage||null;
         }else{
           payload.sections[kind]=await readEntries($('section-'+kind),entries);

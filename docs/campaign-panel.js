@@ -1,3 +1,4 @@
+import {confirmRemoval} from './removals.js';
 import {landCosts,originalTerrain,activeTerrainTypes,terrainDefault,terrainOverrides,waterKind} from './travel.js';
 import {uploadImage,imageTypes} from './media.js';
 import {playerRequest} from './players.js';
@@ -22,8 +23,8 @@ export function show(title,html,back){
 export function run(id,fn,event='click'){
   $(id).addEventListener(event,async e=>{
     e.preventDefault();const el=e.currentTarget,buttons=el.matches('form')?[...el.querySelectorAll('button')]:[el];
-    buttons.forEach(b=>b.disabled=true);status('');
-    try{await fn(e)}catch(err){status(err.message)}
+    status('');
+    try{const task=fn(e);buttons.forEach(b=>b.disabled=true);await task}catch(err){status(err.message)}
     finally{buttons.forEach(b=>b.disabled=false)}
   });
 }
@@ -83,9 +84,13 @@ function managePlayer(member,api){
     status(value?'Password updated.':'Player can now enter by name.');
   }
   run('passwordForm',()=>update($('newPassword').value),'submit');
-  if($('clearPassword'))run('clearPassword',()=>{if(confirm('Allow anyone who selects '+who+' to enter as this player?'))return update('')});
+  if($('clearPassword'))run('clearPassword',async()=>{
+    const action=member.id?'Remove password':'Enable name-only access';
+    if(await confirmRemoval({title:action+' for '+who+'?',action,detail:'Anyone who selects this name will be able to enter the atlas and act as this player.'}))await update('');
+  });
   run('removePlayer',async()=>{
-    if(!confirm('Remove '+who+'? Their journal entries will remain in the shared journal.'))return;
+    if(!await confirmRemoval({title:'Remove player “'+who+'”?',action:'Remove player',
+      detail:'This removes their campaign access. Their journal entries stay under their original name.'}))return;
     await playerRequest('remove',target,true);await api.refresh();await party(api);status('Player removed.');
   });
 }
@@ -118,20 +123,33 @@ function artEdit(art,api){
   const form='<form id="artForm">'+field('artName','Layer name',art?.name||'')+'<label>'+(art?'Replace image (optional)':'Image file')+'<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>' +'<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+check('artRevealed','Available in player view',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save artwork</button>'+remove+'</div></form>';
   show(art?'Edit artwork':'Add artwork',art?.deleting?remove:form,back);
   if(art)run('deleteArt',async()=>{
-    if(!art.deleting&&!confirm('Delete '+art.name+' and its image?'))return;
+    const action=art.deleting?'Finish removal':'Delete layer';
+    const image=art.path.startsWith('uploads/')?' Its uploaded image will also be deleted.':'';
+    const base=api.current().art?.id===art.id?' The next visible layer, if any, becomes the base.':'';
+    if(!await confirmRemoval({title:action+' “'+art.name+'”?',action,detail:'This removes the artwork layer from the campaign map.'+image+base}))return;
     if(!art.deleting)art=await change('atlas_artwork',{deleting:true,revealed:false},art);
     if(art.path.startsWith('uploads/'))checked(await db.storage.from('atlas').remove([art.path]));
     await change('atlas_artwork',{},art,true);await api.refresh();artList(api);status('Artwork removed.');
   });
   if(art?.deleting)return;
+  if(art){
+    const file=$('imageFile'),undo=document.createElement('button');
+    undo.type='button';undo.className='btn';undo.textContent='Undo replacement';undo.hidden=true;
+    file.closest('label').after(undo);
+    file.onchange=()=>{undo.hidden=!file.files.length};
+    undo.onclick=()=>{file.value='';undo.hidden=true;file.focus()};
+  }
   run('artForm',async()=>{
     const fields={name:$('artName').value.trim(),revealed:$('artRevealed').checked};
     for(const [k] of coords)fields[k]=Number($('art-'+k).value)/(k==='opacity'?100:1);
     const file=$('imageFile').files[0];
+    const replacingUpload=file&&art?.path.startsWith('uploads/');
+    if(replacingUpload&&!await confirmRemoval({title:'Replace the image for “'+art.name+'”?',action:'Replace image',
+      detail:'Saving this layer will delete its previous uploaded image and display '+file.name+' in its place.'}))return;
     if(file)fields.path=await uploadImage(file);
     if(!art)fields.id=crypto.randomUUID();
     await change('atlas_artwork',fields,art);
-    if(file&&art?.path.startsWith('uploads/'))await db.storage.from('atlas').remove([art.path]);
+    if(replacingUpload)await db.storage.from('atlas').remove([art.path]);
     await api.refresh();artList(api);status('Artwork saved.');
   },'submit');
 }
@@ -175,7 +193,8 @@ function editMode(prior,api){
     await change('atlas_travel_modes',fields,prior);await api.refresh();travelList(api);status('Travel mode saved.');
   },'submit');
   if(prior)run('deleteMode',async()=>{
-    if(!confirm('Remove '+prior.name+' from new routes? Saved routes will keep their travel settings.'))return;
+    if(!await confirmRemoval({title:'Delete travel mode “'+prior.name+'”?',action:'Delete travel mode',
+      detail:'New routes will lose this travel option. Saved routes keep their stored travel settings.'}))return;
     await change('atlas_travel_modes',{},prior,true);await api.refresh();travelList(api);
   });
 }
