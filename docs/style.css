@@ -58,19 +58,19 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .settingsList li,.settingsList .btn{max-width:100%}
 .settingsList .btn{text-align:left;overflow-wrap:anywhere}
 
-.routeHelpLine{position:relative;display:flex;align-items:center;gap:4px}
-.editHead .routeHelpLine{margin:13px 0 7px}
-.editHead .routeHelpLine h2{margin:0}
-.routeHelp{display:inline-flex;align-items:center;flex:none}
-.routeHelp button{display:grid;place-items:center;width:24px;height:24px;padding:0;color:var(--green);border-radius:50%}
-.routeHelp button:is(:hover,:focus-visible){background:#e2e8d9}
-.routeHelp .ico{width:16px;height:16px}
-.routeTip{position:absolute;z-index:4;inset-inline-start:0;top:calc(50% + 12px);width:100%;padding:9px 11px;background:var(--green);color:#fffef7;border-radius:5px;box-shadow:0 3px 8px #20362933;font:normal 13px/1.45 var(--sans);text-align:left}
+.helpLine{position:relative;display:flex;align-items:center;gap:4px}
+.editHead .helpLine{margin:13px 0 7px}
+.editHead .helpLine h2{margin:0}
+.atlasHelp{display:inline-flex;align-items:center;flex:none}
+.atlasHelp button{display:grid;place-items:center;width:24px;height:24px;padding:0;color:var(--green);border-radius:50%}
+.atlasHelp button:is(:hover,:focus-visible){background:#e2e8d9}
+.atlasHelp .ico{width:16px;height:16px}
+.atlasTip{position:absolute;z-index:4;inset-inline-start:0;top:calc(50% + 12px);width:100%;padding:9px 11px;background:var(--green);color:#fffef7;border-radius:5px;box-shadow:0 3px 8px #20362933;font:normal 13px/1.45 var(--sans);text-align:left}
 .routeFields{position:relative;z-index:1;container-type:inline-size;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);margin-bottom:13px}
-.routeFields .routeHelpLine{min-height:28px;margin-bottom:3px;gap:2px}
+.routeFields .helpLine{min-height:28px;margin-bottom:3px;gap:2px}
 .routeFields label{display:block;margin:0;line-height:1.15}
-.routeFields .routeTip{width:100cqi}
-.routeFields>div:last-child .routeTip{inset-inline-start:auto;inset-inline-end:0}
+.routeFields .atlasTip{width:100cqi}
+.routeFields>div:last-child .atlasTip{inset-inline-start:auto;inset-inline-end:0}
 .editor .routeActions .btn{flex:1 0 auto;gap:4px;padding-inline:4px}
 .routeActions .ico{width:16px;height:16px}
 .dailyPlan p{margin:5px 0}
@@ -129,3 +129,12 @@ dialog .btnrow>.btn{flex:0 0 auto;white-space:nowrap}
 #removalDialog .btnrow{flex-wrap:wrap;margin-top:1rem}
 #removalItems{max-height:30dvh;overflow:auto}
 .pendingRemoval{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
+
+/* Underline disclosure labels and record names independently of their metadata. */
+a,summary,.detailLink,.settingsList button,.artStack [id^="art-"],#aboutBtn span,
+[data-act="mapLegend"],#dmTools button,#manageTypes{
+  text-decoration-line:underline;text-underline-offset:.16em;
+}
+.legendVisibility{display:block;color:var(--muted);font-size:.8rem}
+#referenceContent .legendActions{flex-wrap:wrap;overflow:visible}
+#referenceContent .symbolLocations li>div{min-width:0}

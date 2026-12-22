@@ -1,6 +1,6 @@
 # Cormyr Field Atlas
 
-An interactive campaign map of Cormyr circa 1353 DR. The viewer runs on GitHub Pages with a DM-managed artwork stack, a DM Map Key, a player symbol reference, travel routes, and a shared field journal. Supabase manages authentication, the private cartography, and campaign records.
+An interactive campaign map of Cormyr circa 1353 DR. The viewer runs on GitHub Pages with a DM-managed artwork stack, a shared Map Legend, travel routes, and a shared field journal. Supabase manages authentication, the private cartography, and campaign records.
 
 ## Using the campaign
 
@@ -14,9 +14,9 @@ In **Campaign → Manage players**, add a username or open an existing player to
 
 In **Campaign → Map Layers**, add or replace a PNG, JPEG or WebP, adjust position, size, opacity and player visibility, change the stacking order, or delete a layer. Map B starts at the bottom and can be replaced, reordered, or deleted. The lowest visible layer provides the base for transparent artwork. The list shows the top layer first. Use **Back** to return within settings.
 
-In **Cartography → Map Key**, the DM creates icon types and chooses optional fields for NPCs, taverns, inns, merchants and a location image. The type supplies default fields. Under **Edit location**, enable or disable NPCs, taverns, inns, merchants, or a location image for that placement. Turning a field off preserves its saved contents for later. Select **Use Map Key defaults** to inherit later type changes again. Choose **Place on map**, select a point, name the location and save it. Enable **Reveal to players** when the party discovers it. Reopen a location using its icon or **Map Key → Placed locations**, which also lists hidden placements. In **Edit key entry**, **Delete key type** removes that type and every one of its placements. The confirmation shows how many locations this affects. Party notes move to the field journal under their original authors.
+In **Map Legend**, the DM creates icon types and chooses optional fields for NPCs, taverns, inns, merchants and a location image. The type supplies default fields. Under **Edit location**, enable or disable NPCs, taverns, inns, merchants, or a location image for that placement. Turning a field off preserves its saved contents for later. Select **Use Map Legend defaults** to inherit later type changes again. Choose **Place on map**, select a point, name the location and save it. Enable **Reveal to players** when the party discovers it. Expand **View locations** under a symbol to open a placement by name. The DM sees both revealed and hidden placements. **Locate** centers a single placement or opens a choice when several share a symbol. In **Edit key entry**, **Delete key type** removes that type and every one of its placements. The confirmation shows how many locations this affects. Party notes move to the field journal under their original authors.
 
-Players open **Cartography → Map Reference** for a read-only legend. Each type with a currently revealed location appears once with its icon, label, and description. Placed icons grow from 28 pixels at overview zoom to 56 pixels at 4×. Clicking an icon on the map opens that specific location’s details and shared party notes. Only the author can change that note. DM-only details are stored separately. Active viewers refresh every 15 seconds and when returning to the tab.
+Players open **Map Legend** for a read-only legend. Each type with a currently revealed location appears once with its icon, label, and description. Placed icons grow from 28 pixels at overview zoom to about 69 pixels at 6×. Clicking an icon on the map opens that specific location’s details and shared party notes. Only the author can change that note. DM-only details are stored separately. Active viewers refresh every 15 seconds and when returning to the tab.
 
 Under **Campaign → Travel settings**, the DM can add, rename, or remove travel modes and set the normal hourly speed, land or water travel, pace options, and terrain costs. A cost of 2× gives half speed on that stretch. Roads and trails use their own costs. Undefined terrain uses the Open lowland cost.
 
@@ -24,7 +24,7 @@ In **Trace a route**, click the map to set points. Press **Esc** to finish traci
 
 **Campaign → Cartography** lets the DM draw named kingdom (solid) and independent city-state (dashed) boundaries and choose their colors. Save a separate outline for an enclave. **Add map label** places curved Cormorant Garamond lettering above the other map layers. Set the text, color, opacity, size, letter spacing, curvature, and rotation, then choose its map position. Letter spacing is a percentage of the font size. Zero keeps the original spacing. Click a saved territory or label in Cartography to edit or delete it. Both layers are visible to the party and can be toggled in Map Layers. Route estimates use terrain and rivers independently of these layers.
 
-**Delete location** in a location’s DM details removes a single placement. Its party notes move into the field journal under the original authors, and its reusable icon stays in the Map Key for the DM. Reference fields accept www., HTTP, and HTTPS addresses.
+**Delete location** in a location’s DM details removes a single placement. Its party notes move into the field journal under the original authors, and its reusable icon stays in the Map Legend for the DM. Reference fields accept www., HTTP, and HTTPS addresses.
 
 **Campaign → Map setup** shows the base layer and controls distance scale and zoom. **Campaign → Terrain Setup** manages terrain areas and rivers for the entire atlas. Replacing, moving, hiding, or resizing artwork preserves the campaign setup.
 
@@ -38,7 +38,7 @@ In **Trace a route**, click the map to set points. Press **Esc** to finish traci
 - **Distance scale.** Choose **Calibrate with two points**, click two landmarks or the ends of a scale bar, enter their known distance in miles, and save. The scale bar, journal distances, and route estimates update. **Clear scale** leaves the route paths available until you calibrate again.
 - **Zoom limits.** Set the minimum and maximum as multiples of the zoom that fits the map canvas. Equal values lock the zoom. Both DM and player views use these limits.
 
-Markers, borders, and map labels share the preset swatches, custom hex field, **Save color**, and **Cancel**. Hover over a visible Field Journal marker to read its name. Click a placed Map Key icon to open its location details.
+Markers, borders, and map labels share the preset swatches, custom hex field, **Save color**, and **Cancel**. Hover over a visible Field Journal marker to read its name. Click a placed Map Legend icon to open its location details.
 
 ## Publishing or restoring the viewer
 

@@ -30,7 +30,7 @@ export async function entriesFor(place){
 export function entryList(kind,entries){
   if(!entries.length)return '';
   return '<section><h3>'+groups[kind].title+'</h3>'+entries.map(e=>'<button type="button" class="savedRow" data-entry="'+esc(e.id)+'"><span>'+
-    esc(titleOf(e))+(e.summary?'<small>'+esc(e.summary)+'</small>':'')+'</span>'+(isDM()&&!e.revealed?'<small>DM only</small>':'')+'</button>').join('')+'</section>';
+    '<span class="detailLink">'+esc(titleOf(e))+'</span>'+(e.summary?'<small>'+esc(e.summary)+'</small>':'')+'</span>'+(isDM()&&!e.revealed?'<small>DM only</small>':'')+'</button>').join('')+'</section>';
 }
 function offeringEditor(group,o={}){
   return '<fieldset data-offer><legend>Item or service</legend>'+field('Name','name',o.name)+
