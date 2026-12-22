@@ -160,7 +160,7 @@ dialog .btnrow>.btn{flex:0 0 auto;white-space:nowrap}
 .legendTool>button:focus-visible::after{outline:3px solid #c48b35;outline-offset:2px}
 #legendToolHelp{display:flex}
 .legendTool .atlasHelp button{position:relative}
-.legendTool .atlasTip{top:calc(100% + 2px);width:calc(200% + .45rem)}
+.legendTool .atlasTip{inset-inline-start:auto;inset-inline-end:0;top:calc(100% + 2px);width:calc(200% + .45rem)}
 #markerTooltip{position:absolute;pointer-events:none;max-width:min(18rem,calc(100% - 8px));padding:5px 9px;background:#243d32;color:#fff9e9;border-radius:4px;box-shadow:0 2px 6px #172a2540;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
 
 #removalDialog{overflow-wrap:anywhere}
