@@ -139,8 +139,8 @@ function artList(api){
     return '<li><div>'+btn('art-'+i,art.name)+'<small>'+(i===0?'Base · ':'')+label+'</small></div><div class="btnrow">'+
       (i>0?btn('lower-'+i,'Move Down'):'')+(i+1<layers.length?btn('raise-'+i,'Move Up'):'')+'</div></li>';
   }).reverse().join('');
-  show('Map Layers','<p class="hint">The lowest visible layer is the base. Transparent areas show the artwork underneath.</p>'+
-    btn('addArt','Add Artwork')+'<ul class="artStack">'+list+'</ul>',closeSettings);
+  const info=helpInfo('mapLayersHelp','About Map Layers','The lowest visible layer is treated as the base map. Transparent areas of layers added above the base will show the map artwork underneath.');
+  show('Map Layers',btn('addArt','Add Artwork')+'<ul class="artStack">'+list+'</ul>',closeSettings,info);
   run('addArt',()=>artEdit(null,api));
   async function move(index,delta){
     const expected=layers.map(a=>a.id),ordered=expected.slice();

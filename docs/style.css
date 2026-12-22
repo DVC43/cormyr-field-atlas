@@ -66,7 +66,8 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .atlasHelp button:is(:hover,:focus-visible){background:#e2e8d9}
 .atlasHelp .ico{width:16px;height:16px}
 .atlasTip{position:absolute;z-index:4;inset-inline-start:0;top:calc(50% + 12px);width:100%;padding:9px 11px;background:var(--green);color:#fffef7;border-radius:5px;box-shadow:0 3px 8px #20362933;font:normal 13px/1.45 var(--sans);text-align:left}
-.routeFields{position:relative;z-index:1;container-type:inline-size;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);margin-bottom:13px}
+.routeFields{position:relative;z-index:1;container-type:inline-size;margin-bottom:13px}
+.routeFields>div{display:flex;flex-direction:column;justify-content:space-between;min-width:0}
 .routeFields .helpLine{min-height:28px;margin-bottom:3px;gap:2px}
 .routeFields label{display:block;margin:0;line-height:1.15}
 .routeFields .atlasTip{width:100cqi}
@@ -76,10 +77,12 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .routeModeColor{grid-template-columns:minmax(0,1fr) auto;align-items:end}
 .routeModeColor select,.routeModeColor .btn{height:39px}
 .routeModeColor .atlasColorField{align-content:end}
-.journeyMetrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .75rem;margin:.35rem 0;container-type:inline-size}
+.journeyMetrics{display:grid;grid-template-columns:minmax(0,1fr) minmax(min-content,1fr);gap:.5rem .75rem;margin:.35rem 0;container-type:inline-size}
 .journeyMetrics dt{min-height:24px}
+.journeyMetrics dt:has(#difficultTerrainHelp){white-space:nowrap}
+@container (max-width:10.5rem){.journeyMetrics>div{grid-column:1 / -1}}
 .journeyMetrics dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
-.journeyMetrics .atlasTip{inset-inline-start:auto;inset-inline-end:0;width:100cqi}
+.journeyMetrics .atlasTip{white-space:normal;inset-inline-start:auto;inset-inline-end:0;width:100cqi}
 .routeCard .summaryLink{display:inline-block;margin-top:.65rem;color:var(--green)}
 .editor .paceHeading h3{margin:0}
 #difficultTerrainHelp::before{content:"";display:inline-block;vertical-align:middle;width:1.8rem;height:9px;margin-inline-end:.45rem;border-block:2px solid #a45c0c;background:linear-gradient(#fff2c5 25%,#81523b 25% 75%,#fff2c5 75%);border-radius:3px}
@@ -87,11 +90,11 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .campaignHeading:has(.atlasHelp){margin-bottom:12px}
 .campaignHeading:has(.atlasHelp) h2{margin:0}
 .campaignHeading .atlasTip{width:min(100%,23rem);top:100%}
-#routeForm .btnrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.routeFields,#routeForm .btnrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
 #routeForm .btnrow>.btn{min-width:0;white-space:normal;padding-inline:5px}
 .editor .routeActions .btn{gap:4px}
 .routeActions .ico{width:16px;height:16px}
-.dailyPlan p{margin:5px 0}
+.paceHeading+p,.dailyPlan p{margin:5px 0}
 .routeCard{font-size:14px;line-height:1.45}
 .editor .routeCard h3{font:700 20px/1.2 var(--serif);letter-spacing:normal;margin:0 0 6px}
 .routeCard :is(.hint,.warn,.metric){font-size:inherit}

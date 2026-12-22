@@ -111,7 +111,7 @@ function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive
 function renderPanel(){
  const jt=screen==='journal'||screen==='detail';for(const [id,active] of [['atlasTab',!jt],['journalTab',jt]]){$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active))}
  if(screen==='atlas'){
-  panel.innerHTML=regionHead()+'<section class="section campaignTools"><h3>Campaign tools</h3><div class="toolBtns">'+
+  panel.innerHTML=regionHead()+'<section class="section campaignTools"><h3>Tools</h3><div class="toolBtns">'+
     (campaign.preview?'<p class="hint">Previewing the map available to a player.</p>':toolBtn('newRoute','route','Trace A Route',true)+toolBtn('newMarker','pin','Add A Marker'))+'</div></section>'+layerSection();
  }
  else if(screen==='journal'){
@@ -262,7 +262,7 @@ function statsBox(s,water,pace){
  const roads=s.showRoadMileage?metric('On Road',s.roadMiles.toFixed(1)+' mi')+
    metric('Off Road',Math.max(0,s.distance-s.roadMiles).toFixed(1)+' mi',roadHelp):'';
  const terrainHelp=s.difficultSegments.length?helpInfo('difficultTerrainHelp','About Difficult Terrain','Amber outline · difficult terrain'):'';
- return '<div class="resultBox routeCard"><h3 id="journeyEstimate">Journey estimate</h3>'+
+ return '<div class="resultBox routeCard"><h3 id="journeyEstimate">Journey Estimate</h3>'+
    '<div class="metric"><span>Distance</span><b>'+s.distance.toFixed(1)+' mi</b></div>'+
    '<dl class="journeyMetrics">'+roads+metric('Base Travel',hours(s.distance/pace))+
    metric('Difficult Terrain',s.valid?'+'+hours(s.extraMiles/pace):'—',terrainHelp)+'</dl>'+
@@ -285,7 +285,7 @@ function routeFields(route){
    const options=Object.entries(paces).map(([k,v])=>'<option value="'+k+'" '+(plan.pace===k?'selected':'')+'>'+v.name+'</option>').join('');
    const extra=Array.from({length:17},(_,i)=>'<option value="'+i+'" '+(plan.extra===i?'selected':'')+'>'+i+'</option>').join('');
    const paceField='<label for="travelPace">Travel Pace</label>'+helpInfo('paceHelp','About Travel Pace',paceHelp);
-   const marchField='<label for="marchHours">Forced March Hrs</label>'+helpInfo('marchHelp','About Forced March Hours',marchHelp);
+   const marchField='<label for="marchHours">Forced March</label>'+helpInfo('marchHelp','About Forced March Hours',marchHelp);
    html+='<div class="fieldrow routeFields"><div><div class="helpLine">'+paceField+'</div><select id="travelPace">'+options+'</select></div>'+
      '<div><div class="helpLine">'+marchField+'</div><select id="marchHours">'+extra+'</select></div></div>';
 
@@ -357,11 +357,11 @@ function routeResults(stats,route){
  const rate=rates(plan);
  const pace=plan.profile.use_paces?paces[plan.pace]:null;
  const effect=pace?.effect?helpInfo('paceEffect','About '+pace.name+' Pace',pace.effect):'';
- let html='<div class="resultBox routeCard"><div class="helpLine paceHeading"><h3>'+(pace?pace.name+' pace':'Fixed speed')+'</h3>'+effect+
+ let html='<div class="resultBox routeCard"><div class="helpLine paceHeading"><h3>'+(pace?pace.name+' Pace':'Fixed Speed')+'</h3>'+effect+
    '</div><p>'+number(rate.day)+' miles per 8-hour day</p></div>';
  if(!stats.valid||!stats.distance)return html+metrics;
  const day=dailyTravelPlan(stats,plan);
- html+='<div class="resultBox routeCard dailyPlan"><h3>Daily travel plan</h3>'+
+ html+='<div class="resultBox routeCard dailyPlan"><h3>Daily Travel Plan</h3>'+
    '<p class="travelDays">'+day.days+'</p><p>'+day.duration+'</p>';
  for(const {day:label,saves} of day.checks){
    html+='<p class="marchDay">'+label+'</p><ul class="marchChecks">'+saves.map(text=>'<li>'+text+'</li>').join('')+'</ul>';

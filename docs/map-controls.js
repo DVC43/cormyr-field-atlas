@@ -5,7 +5,7 @@ import {cartographySetup,borderForm,labelForm,roadForm} from './cartography.js';
 import {roadNetwork,snapToRoad} from './roads.js';
 import {riverPaths,projectPoint,pointAt,attachCrossings,placeCrossings,drawRivers} from './rivers.js';
 import {change,isDM} from './campaign.js';
-import {escape as esc,show,run,closeSettings,status,settingsList} from './campaign-panel.js';
+import {escape as esc,show,run,closeSettings,status,settingsList,helpInfo} from './campaign-panel.js';
 import {originalTerrain,activeTerrainTypes,terrainLabel,waterKind} from './travel.js';
 import {fromCanvasFraction,toCanvasFraction,canvasDistance,validPolygon} from './map-geometry.js';
 
@@ -52,9 +52,12 @@ export class MapControls {
     const rivers=settingsList(map.rivers||[],'river',r=>r.name+' · '+r.width_ft+' ft');
     const catalog=map.terrain_types?button('manageTypes','Manage Terrain Types'):'<p class="hint">Install the Terrain Types update on the NAS to manage your own types.</p>';
     const ground=types[0].deleted?'ordinary land (1×)':types[0].name;
-    show('Terrain Setup',catalog+'<fieldset><legend>Terrain Areas</legend><p class="hint">Unpainted areas use '+esc(ground)+'. Where areas overlap, the last area listed takes priority.</p>'+
+    const fallback=types[0].deleted?'Unpainted areas use ordinary land at 1×.':
+      'Unpainted areas use '+(ground==='Open Lowland'?'Open lowland':ground)+' for terrain type.';
+    const info=helpInfo('terrainSetupHelp','About Terrain Setup',fallback+' Where areas overlap, the last area listed takes priority.');
+    show('Terrain Setup',catalog+'<fieldset><legend>Terrain Areas</legend>'+
       areas+'<div class="btnrow">'+button('addArea','Draw Terrain Area')+(map.areas.length?button('clearTerrain','Clear Terrain Areas'):'')+'</div></fieldset>'+
-      '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?button('addRiver','Draw River'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back);
+      '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?button('addRiver','Draw River'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back,info);
     if($('clearTerrain'))run('clearTerrain',async()=>{
       if(await confirmRemoval({title:'Clear all terrain areas?',action:'Clear Terrain Areas',
         detail:'This removes '+map.areas.length+' mapped '+(map.areas.length===1?'area':'areas')+'. Routes will use '+ground+' for unpainted ground. Rivers keep their crossings.',
