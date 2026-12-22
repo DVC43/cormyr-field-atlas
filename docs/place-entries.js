@@ -1,3 +1,4 @@
+import {stageRowRemoval,bindImageRemoval} from './removals.js';
 import {db,checked,isDM,assetURL} from './campaign.js';
 import {escape as esc} from './campaign-panel.js';
 import {imageTypes,uploadImage} from './media.js';
@@ -52,6 +53,7 @@ export function editEntries(kind,entries){
     button('addEntry','Add '+groups[kind].one)+'</section>';
 }
 export function bindEntryEditors(form){
+  form.querySelectorAll('[data-clear-image]').forEach(box=>bindImageRemoval(box,box.closest('.entryEditor').querySelector('[data-upload]')));
   form.addEventListener('click',event=>{
     const control=event.target.closest('[data-action]'),section=control?.closest('[data-edit-group]');
     if(!section)return;
@@ -63,8 +65,11 @@ export function bindEntryEditors(form){
         list.lastElementChild.querySelector('input').focus();break;
       }
       case 'addOffer':row.querySelector('.offerEditors').insertAdjacentHTML('beforeend',offeringEditor(groups[kind]));break;
-      case 'removeOffer':control.closest('[data-offer]').remove();break;
-      case 'removeEntry':row.remove();break;
+      case 'removeOffer': {
+        const offer=control.closest('[data-offer]');
+        stageRowRemoval(offer,offer.querySelector('[data-field="name"]').value.trim()||'Item or service',control);break;
+      }
+      case 'removeEntry':stageRowRemoval(row,row.querySelector('summary').textContent,control);break;
     }
   });
   form.addEventListener('input',event=>{
@@ -85,7 +90,7 @@ export async function readEntries(section,existing){
       if(!offer.name)throw new Error('Enter an item or service name for '+titleOf({...entry,kind:row.dataset.kind})+'.');
       entry.offerings.push(offer);
     }
-    const file=row.querySelector('[data-upload]').files[0];
+    const file=row.querySelector('[data-clear-image]')?.checked?null:row.querySelector('[data-upload]').files[0];
     entry.portrait_path=file?await uploadImage(file):row.querySelector('[data-clear-image]')?.checked?null:prior?.portrait_path??null;
     entries.push(entry);
   }

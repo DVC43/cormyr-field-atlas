@@ -1,3 +1,4 @@
+import {confirmRemoval} from './removals.js';
 import {PathEditor} from './path-editor.js';
 import {bendAt,sampledPath,shapeFields} from './path-shape.js';
 import {cartographySetup,borderForm,labelForm} from './cartography.js';
@@ -33,7 +34,8 @@ export class MapControls {
       '<form id="zoomForm"><fieldset><legend>Zoom limits</legend><div class="fieldrow">'+bounds+'</div><button class="btn" type="submit">Save zoom limits</button></fieldset></form>',back);
     run('measure',()=>this.begin(map,'scale'));
     if($('clearScale'))run('clearScale',async()=>{
-      if(confirm('Clear the campaign scale? Route distances will be unavailable until you recalibrate.'))await this.save(map,{miles_per_unit:null});
+      if(await confirmRemoval({title:'Clear the campaign distance scale?',action:'Clear scale',
+        detail:'Route distances and travel estimates will be unavailable until you recalibrate. Saved routes keep their paths.'}))await this.save(map,{miles_per_unit:null});
     });
     run('zoomForm',async()=>{
       const min_zoom=Number($('minZoom').value),max_zoom=Number($('maxZoom').value);
@@ -51,7 +53,9 @@ export class MapControls {
       areas+'<div class="btnrow">'+button('addArea','Draw terrain area')+(map.areas.length?button('clearTerrain','Clear terrain areas'):'')+'</div></fieldset>'+
       '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?button('addRiver','Draw river'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back);
     if($('clearTerrain'))run('clearTerrain',async()=>{
-      if(confirm('Remove all drawn terrain areas?'))await this.save(map,{areas:[]});
+      if(await confirmRemoval({title:'Clear all terrain areas?',action:'Clear terrain areas',
+        detail:'This removes '+map.areas.length+' mapped '+(map.areas.length===1?'area':'areas')+'. Routes will use '+ground+' for unpainted ground. Rivers keep their crossings.',
+        items:map.areas.map(a=>a.name)}))await this.save(map,{areas:[]});
     });
     run('addArea',()=>this.areaForm(map,-1));
     if(!activeTerrainTypes(types).length){
@@ -89,23 +93,18 @@ export class MapControls {
       await this.save(map,{terrain_types},()=>this.typeList(this.api.current().map));
     },'submit');
   }
-  confirmTypeDeletion(map,kind){
+  async confirmTypeDeletion(map,kind){
     const name=map.terrain_types[kind].name,affected=map.areas.filter(a=>a.kind===kind);
-    const list=affected.length?'<p>This also deletes '+affected.length+' mapped '+(affected.length===1?'area':'areas')+':</p><ul>'+
-      affected.map(a=>'<li>'+esc(a.name)+'</li>').join('')+'</ul>':'<p>No mapped areas use this type.</p>';
-    const fallback=kind===0?'<p>Unpainted ground will cost 1× for land travel.</p>':kind===6?'<p>River travel by boat will use a 1× terrain cost.</p>':'';
-    const lastWater=waterKind(kind)&&map.terrain_types[kind===6?7:6].deleted?
-      '<p>This is the last type available for painting water areas. Boats can still follow drawn rivers.</p>':'';
-    const back=()=>this.typeForm(map,kind);
-    show('Delete '+name+'?',list+fallback+lastWater+'<p>Travel modes will drop this type’s override. Saved routes keep their waypoints and recalculate using the remaining terrain.</p>'+
-      '<div class="btnrow">'+button('cancelDeleteType','Cancel')+'<button type="button" class="btn danger" id="confirmDeleteType">Delete terrain type</button></div>',back);
-    $('cancelDeleteType').focus();
-    run('cancelDeleteType',back);
-    run('confirmDeleteType',async()=>{
-      const terrain_types=map.terrain_types.slice();
-      terrain_types[kind]={deleted:true};
-      await this.save(map,{terrain_types,areas:map.areas.filter(a=>a.kind!==kind)},()=>this.typeList(this.api.current().map));
-    });
+    const details=[affected.length?'This also deletes '+affected.length+' mapped '+(affected.length===1?'area.':'areas.'):'No mapped areas use this type.',
+      'Travel modes will drop this type’s override. Saved routes keep their waypoints and recalculate using the remaining terrain.'];
+    if(kind===0)details.push('Unpainted ground will cost 1× for land travel.');
+    if(kind===6)details.push('River travel by boat will use a 1× terrain cost.');
+    if(waterKind(kind)&&map.terrain_types[kind===6?7:6].deleted)details.push('This is the last type available for painting water areas. Boats can still follow drawn rivers.');
+    if(!await confirmRemoval({title:'Delete terrain type “'+name+'”?',action:'Delete terrain type',
+      detail:details.join(' '),items:affected.map(a=>a.name)}))return;
+    const terrain_types=map.terrain_types.slice();
+    terrain_types[kind]={deleted:true};
+    await this.save(map,{terrain_types,areas:map.areas.filter(a=>a.kind!==kind)},()=>this.typeList(this.api.current().map));
   }
   async save(prior,fields,reopen=()=>this.open(this.section)){
     const now=this.api.current();
@@ -127,12 +126,13 @@ export class MapControls {
       await this.save(map,{areas});
     },'submit');
     if(index>=0)run('removeArea',async()=>{
-      if(confirm('Delete the terrain area '+map.areas[index].name+'?'))await this.save(map,{areas:map.areas.filter((_,i)=>i!==index)});
+      if(await confirmRemoval({title:'Delete terrain area “'+map.areas[index].name+'”?',action:'Delete area',
+        detail:'Routes through this area will recalculate using any remaining terrain underneath or the unpainted-ground default.'}))await this.save(map,{areas:map.areas.filter((_,i)=>i!==index)});
     });
   }
   riverForm(map,river){
-    const existing=(map.rivers||[]).some(r=>r.id===river.id);
-    const sites=settingsList(river.crossings,'site',s=>s.type+' · '+s.delay_min+' min');
+    const existing=(map.rivers||[]).find(r=>r.id===river.id);
+    const sites=settingsList(river.crossings,'site',s=>(s.removed?'Undo removal · ':'')+s.type+' · '+s.delay_min+' min');
     show(existing?'Edit river':'Draw river','<form id="riverForm"><label>River name<input required maxlength="100" id="riverName" value="'+esc(river.name)+'"></label>'+
       numberField('riverWidth','Bank-to-bank width (feet)',river.width_ft,.01,1000000)+
       '<p>'+river.points.length+' centerline points</p>'+
@@ -142,15 +142,28 @@ export class MapControls {
     const read=()=>({...river,name:$('riverName').value.trim(),width_ft:Number($('riverWidth').value)});
     run('drawLine',()=>this.begin(map,'river',{river:read()}));
     if($('addSite'))run('addSite',()=>this.crossingForm(map,read(),-1));
-    river.crossings.forEach((_,i)=>run('site-'+i,()=>this.crossingForm(map,read(),i)));
+    river.crossings.forEach((site,i)=>run('site-'+i,()=>{
+      if(!site.removed){this.crossingForm(map,read(),i);return}
+      const restored=read();
+      restored.crossings=restored.crossings.map((s,j)=>{
+        if(i!==j)return s;
+        const {removed,...original}=s;return original;
+      });
+      this.riverForm(map,restored);
+      $('site-'+i).focus();
+    }));
     run('riverForm',async()=>{
       const item=read();
       if(!item.name)throw new Error('Enter a river name.');
+      item.crossings=item.crossings.filter(site=>!site.removed);
       const rivers=existing?map.rivers.map(r=>r.id===item.id?item:r):[...map.rivers,item];
       await this.save(map,{rivers});
     },'submit');
     if(existing)run('deleteRiver',async()=>{
-      if(confirm('Delete '+river.name+' and its crossings?'))await this.save(map,{rivers:map.rivers.filter(r=>r.id!==river.id)});
+      const items=existing.crossings.map(site=>site.type+' · '+site.delay_min+' min');
+      const count=items.length,impact=count?'This also removes '+count+' marked '+(count===1?'crossing and its delay.':'crossings and their delays.'):'This river has no marked crossings.';
+      if(await confirmRemoval({title:'Delete river “'+existing.name+'”?',action:'Delete river',items,
+        detail:impact+' Saved routes keep their paths and recalculate without this river.'}))await this.save(map,{rivers:map.rivers.filter(r=>r.id!==river.id)});
     });
   }
   crossingForm(map,river,index,site=river.crossings[index]||{type:'bridge',delay_min:0,position:null}){
@@ -166,7 +179,13 @@ export class MapControls {
       const crossings=river.crossings.slice();crossings[index<0?crossings.length:index]=read();
       this.riverForm(map,{...river,crossings});
     },'submit');
-    if(index>=0)run('deleteSite',()=>this.riverForm(map,{...river,crossings:river.crossings.filter((_,i)=>i!==index)}));
+    if(index>=0)run('deleteSite',()=>{
+      const crossings=river.crossings.slice();
+      crossings[index]={...read(),removed:true};
+      this.riverForm(map,{...river,crossings});
+      status('Crossing will be removed when you save the river.');
+      $('site-'+index).focus();
+    });
   }
   begin(map,type,fields={}){
     const shape={border:fields.item,area:fields.shape,river:fields.river,route:fields.shape}[type];
@@ -192,7 +211,14 @@ export class MapControls {
     if(editor){
       if($('redrawPath')){
         $('redrawPath').disabled=!points.length;
-        $('redrawPath').onclick=()=>{editor.remember();editor.points=[];editor.bends={};editor.sites=[];editor.selected=null;this.changed()};
+        $('redrawPath').onclick=async()=>{
+          const n=points.length,river=c.type==='river';
+          if(!await confirmRemoval({title:'Start this '+(river?'river':'outline')+' over?',action:'Start over',
+            detail:'Clear '+n+' drawn '+(n===1?'point':'points')+' and their bends from this draft. Undo restores them before you accept the drawing.'+
+              (river&&c.fields.river.crossings.some(s=>!s.removed)?' Marked crossings will move to the replacement centerline.':'')}))return;
+          if(this.capture!==c)return;
+          editor.remember();editor.points=[];editor.bends={};editor.sites=[];editor.selected=null;this.changed();
+        };
       }
       $('insertPoint').disabled=editor.selected===null||points.length>=editor.limit;
       $('straighten').disabled=editor.selected===null||!bendAt(editor,editor.selected);
@@ -319,7 +345,9 @@ export class MapControls {
     if(c.type==='river'&&c.editor.points.length>=2){
       rivers.push(this.editedRiver(c,view.world));
     }
-    drawRivers(ctx,view,riverPaths({...c.map,rivers},view.world),c.fields.river?.id);
+    const paths=riverPaths({...c.map,rivers},view.world);
+    for(const path of paths)path.crossings=path.crossings.filter(site=>!site.removed);
+    drawRivers(ctx,view,paths,c.fields.river?.id);
     ctx.save();
     if(c.type==='area')c.map.areas.forEach((a,i)=>{if(i!==c.fields.index)shape(sampledPath(a,true),true,false)});
     if(c.editor){
