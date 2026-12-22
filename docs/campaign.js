@@ -60,12 +60,21 @@ const hexColor=(value,fallback)=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test
 export const markerColor=value=>hexColor(value,'#365a47');
 export const routeColor=value=>hexColor(value,'#81523b');
 const point=p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000);
+// Existing notes and markers may also have a 3,000-character reference URL.
+export const noteLimits={notes:18002,markers:13002};
 export function journalData(kind,data,reading=false){
   if(!data||typeof data.name!=='string'||!data.name.trim()||data.name.length>150) throw new Error('Enter a title of 1–150 characters.');
-  const raw=String(data.url||'').trim();
-  const url=referenceURL(raw)||(reading?raw:'');
-  if(!reading&&raw&&(!url||url.length>3000))throw new Error('Use www.example.com or an HTTP or HTTPS address of up to 3000 characters.');
-  const record={name:data.name.trim(),note:String(data.note||'').slice(0,kind==='notes'?15000:10000),url};
+  const record={name:data.name.trim(),note:String(data.note||'')};
+  if(kind==='notes'||kind==='markers'){
+    const oldLink=String(data.url||'').trim();
+    if(reading&&oldLink&&!record.note.split('\n').some(line=>line.trim()===oldLink)){
+      record.note+=(record.note?'\n\n':'')+oldLink;
+    }
+    if(!reading&&record.note.length>noteLimits[kind])throw new Error('The note is too long to save.');
+    if(kind==='notes'&&data.created_at)record.created_at=data.created_at;
+  }else if(data.url){
+    record.url=referenceURL(data.url)||String(data.url);
+  }
   if(kind==='markers' && point(data.point)) return {...record,point:data.point,color:markerColor(data.color)};
   if(kind==='routes'&&Array.isArray(data.points)&&data.points.length>=2&&data.points.length<=4000&&data.points.every(point)){
     const bends={};
@@ -94,6 +103,7 @@ export async function loadRecords(){
     if(campaign.preview&&!row.player_entry)continue;
     try{
       const data=journalData(row.kind,row.data,true);
+      if(row.kind==='notes'&&row.created_at)data.created_at=row.created_at;
       if(data.journey){
         const current=modes.find(mode=>mode.id===data.mode);
         if(current){

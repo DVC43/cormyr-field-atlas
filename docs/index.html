@@ -4,12 +4,17 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
 <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=2cccb7e96256">
+<link rel="stylesheet" href="./style.css?v=36c11ce51066">
 </head>
 <body>
 <header class="mast">
   <div class="brand"><img src="./assets/compass.svg" width="43" height="43" alt=""><span>Field Atlas</span></div>
-  <nav class="tabs" aria-label="Workspace"><button id="atlasTab" class="tab active" aria-pressed="true"><i data-icon="map"></i>Atlas</button><button id="journalTab" class="tab" aria-pressed="false"><i data-icon="book"></i>Field Journal</button></nav>
+  <nav class="tabs" aria-label="Workspace">
+    <button id="atlasTab" class="tab active" data-workspace="atlas" aria-pressed="true"><i data-icon="map"></i>Atlas</button>
+    <button class="tab" data-workspace="markers" aria-pressed="false"><i data-icon="pin"></i>Markers</button>
+    <button class="tab" data-workspace="routes" aria-pressed="false"><i data-icon="route"></i>Routes</button>
+    <button id="journalTab" class="tab" data-workspace="notes" aria-pressed="false"><i data-icon="book"></i>Field Journal</button>
+  </nav>
   <button class="about" id="atlasSignOut" hidden>Sign Out</button><button class="about" id="aboutBtn" aria-label="About"><i data-icon="info"></i><span>About</span></button>
 </header>
 <section id="gate" aria-labelledby="gateTitle"><div class="gateCard"><img src="./assets/compass.svg" width="58" height="58" alt=""><p class="overline">Forgotten Realms · c. 1353 DR</p><h1 id="gateTitle">Cormyr Field Atlas</h1><p id="gateText" role="status">Opening your campaign…</p><form id="loginForm" hidden>
@@ -39,7 +44,7 @@
     <svg id="labelLayer" class="cartographyLayer" preserveAspectRatio="none" aria-label="Map Labels"></svg>
     <div id="markerTooltip" role="tooltip" hidden></div>
     <div class="viewbar"><button class="mobileOnly" id="toolsBtn" aria-label="Open Atlas Tools"><i data-icon="sliders"></i></button></div>
-    <img id="north" src="./assets/cormyr-dragon-compass.webp" width="96" height="96" alt="Compass rose, north is up" draggable="false">
+    <div id="north" role="img" aria-label="North"><span>N</span><svg viewBox="0 0 26 32" aria-hidden="true"><path d="M13 1 21 27 13 22Z" fill="#2c4d42"/><path d="m13 1-8 26 8-5Z" fill="#a4a48b" stroke="#476154" stroke-width=".7"/></svg></div>
     <div class="nav-stack"><button id="plus" aria-label="Zoom In" title="Zoom In"><i data-icon="plus"></i></button><button id="minus" aria-label="Zoom Out" title="Zoom Out"><i data-icon="minus"></i></button><button id="fit" aria-label="Fit Region" title="Fit Region"><i data-icon="fit"></i></button></div>
     <div id="mapEditToolbar" role="group" aria-label="Map drawing controls" hidden></div>
     <div id="mapPrompt" role="status" hidden></div>
@@ -96,7 +101,7 @@
 <dialog id="campaignDialog" aria-labelledby="campaignTitle"><div class="dialogHead"><div><button class="backbtn" id="campaignBack" hidden type="button">← Back</button><div class="helpLine campaignHeading"><h2 id="campaignTitle">Campaign</h2><span id="campaignTitleHelp" hidden></span></div></div><button class="iconbutton" id="closeCampaign" aria-label="Close Campaign Settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
-{"imports":{"./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=6710542dfba6","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=8bcc16c9e6ea","./campaign.js":"./campaign.js?v=1f832cecd44b","./campaign-panel.js":"./campaign-panel.js?v=7ab7e4dbeb66","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=bc6188a32e9b","./roads.js":"./roads.js?v=73dd11c9bba5"}}
+{"imports":{"./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=6710542dfba6","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=8bcc16c9e6ea","./campaign.js":"./campaign.js?v=6f37fb1ba6fb","./campaign-panel.js":"./campaign-panel.js?v=b1048b7b6d12","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=bc6188a32e9b","./roads.js":"./roads.js?v=73dd11c9bba5"}}
 </script>
-<script type="module" src="./app.js?v=f89c7fa82b30"></script>
+<script type="module" src="./app.js?v=8cdf8e59daf9"></script>
 </body></html>
