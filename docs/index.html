@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
 <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=36c11ce51066">
+<link rel="stylesheet" href="./style.css?v=3adfb6ccf40c">
 </head>
 <body>
 <header class="mast">
@@ -52,6 +52,10 @@
     <div class="mapfoot"><div id="scale"><span id="scaleText">Miles</span><span id="scaleLine"></span></div></div>
   </section>
 </main>
+<dialog id="layerDialog" aria-labelledby="layerTitle">
+  <div class="dialogHead"><h2 id="layerTitle">Map Layers</h2><button type="button" class="iconbutton" id="closeLayers" aria-label="Close Map Layers">✕</button></div>
+  <div id="layerList"></div>
+</dialog>
 <dialog id="notesDialog" aria-labelledby="aboutTitle">
   <div class="dialogHead"><h2 id="aboutTitle">About</h2><button id="closeNotes" aria-label="Close About" class="iconbutton"><i data-icon="x"></i></button></div>
   <div id="aboutDefault">
@@ -103,5 +107,5 @@
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
 {"imports":{"./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=6710542dfba6","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=8bcc16c9e6ea","./campaign.js":"./campaign.js?v=6f37fb1ba6fb","./campaign-panel.js":"./campaign-panel.js?v=b1048b7b6d12","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=bc6188a32e9b","./roads.js":"./roads.js?v=73dd11c9bba5"}}
 </script>
-<script type="module" src="./app.js?v=8cdf8e59daf9"></script>
+<script type="module" src="./app.js?v=b7a0554d852f"></script>
 </body></html>
