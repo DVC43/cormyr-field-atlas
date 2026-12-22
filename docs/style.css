@@ -71,6 +71,19 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .routeFields label{display:block;margin:0;line-height:1.15}
 .routeFields .atlasTip{width:100cqi}
 .routeFields>div:last-child .atlasTip{inset-inline-start:auto;inset-inline-end:0}
+.cartographyHelp .atlasTip{width:min(17rem,65vw)}
+#roadForm>.btnrow{margin-top:.5rem}
+.routeModeColor{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+.routeModeColor select,.routeModeColor .btn{height:39px}
+.routeModeColor .atlasColorField{align-content:end}
+.journeyMetrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .75rem;margin:.35rem 0;container-type:inline-size}
+.journeyMetrics dt{min-height:24px}
+.journeyMetrics dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+.journeyMetrics .atlasTip{inset-inline-start:auto;inset-inline-end:0;width:100cqi}
+.routeCard .summaryLink{display:inline-block;margin-top:.65rem;color:var(--green)}
+.editor .paceHeading h3{margin:0}
+.routeCard .terrainKey{display:flex;align-items:center;gap:.4rem;margin:.65rem 0 0}
+.terrainKey span{width:1.6rem;height:9px;flex:none;border-block:2px solid #a45c0c;background:#fff2c5;border-radius:3px}
 #routeForm .btnrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 #routeForm .btnrow>.btn{min-width:0;white-space:normal;padding-inline:5px}
 .editor .routeActions .btn{gap:4px}

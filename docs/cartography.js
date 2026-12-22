@@ -2,7 +2,7 @@ import {roadKinds} from './roads.js';
 import {confirmRemoval} from './removals.js';
 import {sampledPath} from './path-shape.js';
 import {colorField,bindColorField} from './atlas-dialogs.js';
-import {escape as esc,show,run,settingsList} from './campaign-panel.js';
+import {escape as esc,show,run,settingsList,helpInfo} from './campaign-panel.js';
 
 const $=id=>document.getElementById(id);
 const button=(id,label)=>'<button class="btn" type="button" id="'+id+'">'+esc(label)+'</button>';
@@ -66,7 +66,8 @@ export function cartographySetup(editor,map,back){
     show('Cartography','<p>Install the Cartography Setup update on the NAS to manage borders and map labels.</p>',back);return;
   }
   const roads=Array.isArray(map.roads)?settingsList(map.roads,'road',r=>r.name+' · '+roadKinds[r.kind])+button('newRoad','Draw road'):'<p class="hint">Install the Road Network update on the NAS to draw roads.</p>';
-  show('Cartography','<fieldset><legend>Road network</legend>'+roads+'</fieldset><fieldset><legend>Borders</legend><p class="hint">Kingdoms have solid outlines. Independent city-states have dashed outlines.</p>'+
+  const bordersHelp=helpInfo('bordersHelp','About borders','Kingdoms have solid outlines. Independent city-states have dashed outlines.');
+  show('Cartography','<fieldset><legend>Road network</legend>'+roads+'</fieldset><fieldset><legend><span class="helpLine cartographyHelp">Borders'+bordersHelp+'</span></legend>'+
     settingsList(map.borders,'border')+button('addBorder','Draw border')+'</fieldset><fieldset><legend>Map labels</legend>'+
     settingsList(map.map_labels,'label')+button('addLabel','Add map label')+'</fieldset>',back);
   if(Array.isArray(map.roads)){
@@ -139,9 +140,10 @@ export function labelForm(editor,map,label){
 
 export function roadForm(editor,map,road){
   const existing=map.roads.find(r=>r.id===road.id);
+  const typeHelp=helpInfo('roadTypeHelp','About road types','Highways are solid, roads dashed, and trails dotted. Paths that meet or cross form a junction or crossroads.');
   show(existing?'Edit road':'Draw road','<form id="roadForm">'+field('Name','roadName',road.name,'required maxlength="100"')+
-    '<label>Type<select id="roadKind">'+Object.entries(roadKinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>'+
-    '<p class="hint">Highways are solid, roads dashed, and trails dotted. Paths that meet or cross form a junction.</p><div class="btnrow">'+
+    '<div class="helpLine"><label for="roadKind">Type</label>'+typeHelp+'</div><select id="roadKind">'+Object.entries(roadKinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select>'+
+    '<div class="btnrow">'+
     button('drawRoad',road.points.length?'Edit path':'Draw path')+(road.points.length?button('roadConnection','Connect to location'):'')+submit('Save road',road.points.length>=2)+
     (existing?button('deleteRoad','Delete road'):'')+'</div></form>',()=>editor.open('cartography'));
   $('roadKind').value=road.kind;

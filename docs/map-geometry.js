@@ -80,6 +80,13 @@ export function canvasDistance(a,b,world){
   return Math.hypot((a[0]-b[0])*world.w,(a[1]-b[1])*world.h);
 }
 
+function appendStretch(stretches,edge,leg){
+  const left=interpolate(edge.a,edge.b,leg.left),right=interpolate(edge.a,edge.b,leg.right);
+  const previous=stretches.at(-1),end=previous?.at(-1);
+  if(end&&Math.hypot(left[0]-end[0],left[1]-end[1])<1e-8)previous.push(right);
+  else stretches.push([left,right]);
+}
+
 // Routes and terrain share a campaign coordinate system independent of artwork.
 export function estimateOnMap(world,points,mode,profileMode,map,bends){
   if(!map?.miles_per_unit)return null;
@@ -98,7 +105,7 @@ export function estimateOnMap(world,points,mode,profileMode,map,bends){
       return overrides[i]??terrainDefault(type,water?'water':'land');
     });
   }
-  const network=roadNetwork(map.roads,world),showRoadMileage=!water&&Array.isArray(map.roads),offRoadSegments=[];
+  const network=roadNetwork(map.roads,world),showRoadMileage=!water&&Array.isArray(map.roads),offRoadSegments=[],difficultSegments=[];
   let roadMiles=0,unmatched=0,outside=0,extraMiles=0,nextEvent=0;
   for(const [i,edge] of route.edges.entries()){
     const a=toCanvasFraction(edge.a,world),b=toCanvasFraction(edge.b,world);
@@ -109,13 +116,9 @@ export function estimateOnMap(world,points,mode,profileMode,map,bends){
       const matches=water===waterKind(kind);
       const usingRoad=leg.onRoad&&matches&&!leg.outside;
       if(usingRoad)roadMiles+=miles;
-      else if(showRoadMileage){
-        const left=interpolate(edge.a,edge.b,leg.left),right=interpolate(edge.a,edge.b,leg.right);
-        const last=offRoadSegments.at(-1)?.at(-1);
-        if(last&&Math.hypot(left[0]-last[0],left[1]-last[1])<1e-8)offRoadSegments.at(-1).push(right);
-        else offRoadSegments.push([left,right]);
-      }
+      else if(showRoadMileage)appendStretch(offRoadSegments,edge,leg);
       const cost=matches&&!usingRoad?costs[kind]:1;
+      if(!leg.outside&&cost>1)appendStretch(difficultSegments,edge,leg);
       while(nextEvent<events.length&&events[nextEvent].at<=end+1e-9){
         const event=events[nextEvent++];
         event.workMiles=start*factor+extraMiles+Math.max(0,event.at-start)*factor*cost;
@@ -125,5 +128,5 @@ export function estimateOnMap(world,points,mode,profileMode,map,bends){
       else extraMiles+=miles*(cost-1);
     }
   }
-  return {distance:route.length*factor,extraMiles,unmatched,outside,events,showRoadMileage,roadMiles,offRoadSegments,valid:unmatched<.02&&outside<.02};
+  return {distance:route.length*factor,extraMiles,unmatched,outside,events,showRoadMileage,roadMiles,offRoadSegments,difficultSegments,valid:unmatched<.02&&outside<.02};
 }
