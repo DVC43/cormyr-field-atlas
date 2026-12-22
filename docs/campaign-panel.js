@@ -78,7 +78,6 @@ export function seedInput(target,report){
 }
 export function setupCampaignNav(api){
   if(campaign.role!=='dm')return;
-  $('campaignNav').hidden=false;
   $('dmTools').hidden=!isDM();
   const preview=$('previewMode');
   preview.textContent=campaign.preview?'Return To DM View':'Preview As Player';
