@@ -1,3 +1,4 @@
+import {roadNetwork,roadIntervals,interpolate} from './roads.js';
 import {sampledPath} from './path-shape.js';
 import {pathMeasure,riverPaths,scanRivers} from './rivers.js';
 import {originalTerrain,terrainDefault,terrainOverrides,waterKind} from './travel.js';
@@ -45,8 +46,8 @@ export function validPolygon(points,bends){
   return true;
 }
 // Split a route at every polygon boundary so a narrow crossing always contributes its full length.
-export function terrainLeg(a,b,areas,channels=[]){
-  const cuts=[0,1,...channels.flat()];
+export function terrainLeg(a,b,areas,channels=[],roads=[]){
+  const cuts=[0,1,...channels.flat(),...roads.flat()];
   for(const area of areas){
     const vertices=area.points;
     for(let i=0;i<vertices.length;i++){
@@ -63,7 +64,8 @@ export function terrainLeg(a,b,areas,channels=[]){
     const mid=at((left+right)/2);
     const area=areas.findLast(region=>inArea(mid,region.points));
     const inRiver=channels.some(([a,b])=>(left+right)/2>=a&&(left+right)/2<=b);
-    legs.push({left,right,inRiver,kind:area?.kind??0,outside:mid.some(v=>v<0||v>1)});
+    const onRoad=roads.some(([lo,hi])=>(left+right)/2>=lo&&(left+right)/2<=hi);
+    legs.push({left,right,inRiver,onRoad,kind:area?.kind??0,outside:mid.some(v=>v<0||v>1)});
   }
   return legs;
 }
@@ -96,14 +98,24 @@ export function estimateOnMap(world,points,mode,profileMode,map,bends){
       return overrides[i]??terrainDefault(type,water?'water':'land');
     });
   }
-  let unmatched=0,outside=0,extraMiles=0,nextEvent=0;
+  const network=roadNetwork(map.roads,world),showRoadMileage=!water&&Array.isArray(map.roads),offRoadSegments=[];
+  let roadMiles=0,unmatched=0,outside=0,extraMiles=0,nextEvent=0;
   for(const [i,edge] of route.edges.entries()){
     const a=toCanvasFraction(edge.a,world),b=toCanvasFraction(edge.b,world);
-    for(const leg of terrainLeg(a,b,regions,channels[i])){
+    const onRoad=showRoadMileage?roadIntervals(network,edge.a,edge.b):[];
+    for(const leg of terrainLeg(a,b,regions,channels[i],onRoad)){
       const start=edge.start+leg.left*edge.size,end=edge.start+leg.right*edge.size,miles=(end-start)*factor;
       const kind=leg.inRiver?(water?6:(waterKind(leg.kind)?0:leg.kind)):leg.kind;
       const matches=water===waterKind(kind);
-      const cost=matches?costs[kind]:1;
+      const usingRoad=leg.onRoad&&matches&&!leg.outside;
+      if(usingRoad)roadMiles+=miles;
+      else if(showRoadMileage){
+        const left=interpolate(edge.a,edge.b,leg.left),right=interpolate(edge.a,edge.b,leg.right);
+        const last=offRoadSegments.at(-1)?.at(-1);
+        if(last&&Math.hypot(left[0]-last[0],left[1]-last[1])<1e-8)offRoadSegments.at(-1).push(right);
+        else offRoadSegments.push([left,right]);
+      }
+      const cost=matches&&!usingRoad?costs[kind]:1;
       while(nextEvent<events.length&&events[nextEvent].at<=end+1e-9){
         const event=events[nextEvent++];
         event.workMiles=start*factor+extraMiles+Math.max(0,event.at-start)*factor*cost;
@@ -113,5 +125,5 @@ export function estimateOnMap(world,points,mode,profileMode,map,bends){
       else extraMiles+=miles*(cost-1);
     }
   }
-  return {distance:route.length*factor,extraMiles,unmatched,outside,events,valid:unmatched<.02&&outside<.02};
+  return {distance:route.length*factor,extraMiles,unmatched,outside,events,showRoadMileage,roadMiles,offRoadSegments,valid:unmatched<.02&&outside<.02};
 }

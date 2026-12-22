@@ -1,7 +1,8 @@
 import {confirmRemoval} from './removals.js';
 import {PathEditor} from './path-editor.js';
 import {bendAt,sampledPath,shapeFields} from './path-shape.js';
-import {cartographySetup,borderForm,labelForm} from './cartography.js';
+import {cartographySetup,borderForm,labelForm,roadForm} from './cartography.js';
+import {roadNetwork,snapToRoad} from './roads.js';
 import {riverPaths,projectPoint,pointAt,attachCrossings,placeCrossings,drawRivers} from './rivers.js';
 import {change,isDM} from './campaign.js';
 import {escape as esc,show,run,closeSettings,status,settingsList} from './campaign-panel.js';
@@ -188,7 +189,7 @@ export class MapControls {
     });
   }
   begin(map,type,fields={}){
-    const shape={border:fields.item,area:fields.shape,river:fields.river,route:fields.shape}[type];
+    const shape={road:fields.item,border:fields.item,area:fields.shape,river:fields.river,route:fields.shape}[type];
     const editor=shape?new PathEditor(shape,{
       closed:type==='area'||type==='border',limit:type==='route'?4000:128,
       sites:type==='river'?attachCrossings(fields.river,this.api.world()):[]
@@ -199,7 +200,7 @@ export class MapControls {
   toolbar(){
     const el=$('mapEditToolbar'),c=this.capture;el.hidden=!c;
     if(!c){el.replaceChildren();return}
-    const labels={border:['Border',3],area:['Terrain area',3],river:['River',2],route:['Route',2],
+    const labels={road:['Road',2],border:['Border',3],area:['Terrain area',3],river:['River',2],route:['Route',2],
       label:['Label · select an anchor',1],scale:['Scale · select two landmarks',2],crossing:['Crossing · select a point on the river',1]};
     const [prompt,minimum]=labels[c.type],editor=c.editor,points=editor?.points||c.points;
     const finish=c.type==='scale'?'Enter distance':'Accept';
@@ -213,7 +214,7 @@ export class MapControls {
         $('redrawPath').disabled=!points.length;
         $('redrawPath').onclick=async()=>{
           const n=points.length,river=c.type==='river';
-          if(!await confirmRemoval({title:'Start this '+(river?'river':'outline')+' over?',action:'Start over',
+          if(!await confirmRemoval({title:'Start this '+(river?'river':c.type==='road'?'road':'outline')+' over?',action:'Start over',
             detail:'Clear '+n+' drawn '+(n===1?'point':'points')+' and their bends from this draft. Undo restores them before you accept the drawing.'+
               (river&&c.fields.river.crossings.some(s=>!s.removed)?' Marked crossings will move to the replacement centerline.':'')}))return;
           if(this.capture!==c)return;
@@ -263,6 +264,7 @@ export class MapControls {
     const {map,type,fields}=this.capture;this.interrupted();
     if(type==='route')fields.done();
     else if(type==='area')this.areaForm(map,fields.index,fields.shape.points,fields.name,fields.kind,fields.shape.bends||{});
+    else if(type==='road')roadForm(this,map,fields.item);
     else if(type==='border')borderForm(this,map,fields.item);
     else if(type==='label')labelForm(this,map,fields.item);
     else if(type==='river')this.riverForm(map,fields.river);
@@ -270,7 +272,11 @@ export class MapControls {
     else this.open(this.section);
   }
   add(point){
-    const c=this.capture,p=toCanvasFraction(point,this.api.world());
+    const c=this.capture,world=this.api.world();
+    if(c.type==='road'){
+      point=snapToRoad(roadNetwork(c.map.roads,world),point,this.api.scale(),c.fields.item.id);
+    }
+    const p=toCanvasFraction(point,world);
     if(p.some(v=>v<0||v>1)){this.api.notify('Select a point on the map.');return}
     if(c.editor){
       if(c.editor.points.some(q=>q[0]===p[0]&&q[1]===p[1])&&c.type!=='route'){this.api.notify('Choose a different point.');return}
@@ -306,14 +312,15 @@ export class MapControls {
   finish(){
     const c=this.capture,{type,map,fields,editor}=c,points=editor?.points||c.points,bends=editor?.bends;
     if(editor?.closed&&!validPolygon(points,bends)){this.api.notify('Keep the boundary on the map and avoid crossing edges.');return}
-    if(type==='river'&&(points.some((p,i)=>i>0&&p[0]===points[i-1][0]&&p[1]===points[i-1][1])||
+    if((type==='river'||type==='road')&&(points.some((p,i)=>i>0&&p[0]===points[i-1][0]&&p[1]===points[i-1][1])||
        sampledPath(editor).some(p=>p.some(v=>v<0||v>1)))){
-      this.api.notify('Keep the river on the map and give each anchor a distinct position.');return;
+      this.api.notify('Keep the path on the map and give each anchor a distinct position.');return;
     }
     const distance=type==='scale'?canvasDistance(points[0],points[1],this.api.world()):0;
     if(type==='scale'&&distance<1e-7){this.api.notify('Choose two different points.');return}
     this.drag=null;this.capture=null;this.toolbar();this.api.endCapture();
     if(type==='route'){fields.done(shapeFields(points,bends));return}
+    if(type==='road'){roadForm(this,map,{...fields.item,points,bends});return}
     if(type==='border'){borderForm(this,map,{...fields.item,points,bends});return}
     if(type==='label'){labelForm(this,map,{...fields.item,point:points[0]});return}
     if(type==='river'){
