@@ -9,13 +9,15 @@ export class PathEditor {
     this.sites=sites;
     this.selected=null;
     this.history=[];
+    this.revision=0;
   }
   remember(){
+    this.revision++;
     this.history.push(structuredClone({points:this.points,bends:this.bends,sites:this.sites,selected:this.selected}));
     if(this.history.length>32)this.history.shift();
   }
   undo(){
-    if(this.history.length)Object.assign(this,this.history.pop());
+    if(this.history.length){Object.assign(this,this.history.pop());this.revision++}
   }
   append(point){
     if(this.points.length>=this.limit)return false;
@@ -43,6 +45,7 @@ export class PathEditor {
     this.remember();delete this.bends[this.selected];
   }
   move(handle,p){
+    this.revision++;
     if(handle.kind==='point')this.points[handle.index]=p;
     else{
       const i=handle.index,a=this.points[i],b=this.points[(i+1)%this.points.length];

@@ -14,7 +14,7 @@ import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
 import {showLogin} from './players.js';
 import {markerColor,routeColor,db,configured,campaign,assetURL,fileBlob,isDM,change,loadRecords,currentMember,journalData} from './campaign.js';
-import {setupCampaignNav,seedInput,signOut,show,run} from './campaign-panel.js';
+import {setupCampaignNav,seedInput,signOut,show,run,helpInfo,closeHelpTip} from './campaign-panel.js';
 const $=id=>document.getElementById(id),ic=window.atlasIcon;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const canvas=$('vectors'),vp=$('viewport'),panel=$('panel'),overlay=canvas.getContext('2d');
@@ -36,7 +36,7 @@ function layerSection() {
   return '<section class="section cartographyControls" aria-label="Map Legend and layers"><div class="btnrow helpLine">'+iconBtn('mapLegend','book','Map Legend')+
     helpInfo('legendHelp','About the map legend','Use the map legend to create reusable icons. After placement they can be edited and moved.')+'</div>'+controls+'</section>';
 }
-let removedRoutePoints=[],offRoadPreview=[];
+let removedRoutePoints=[],displayedEstimate=null;
 let world,view,screen='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,hover=null,journal={markers:[],routes:[],notes:[]};
 // Store one key per hidden entry so simultaneous changes in other tabs stay independent.
 const hiddenJournalIds=new Set();
@@ -94,29 +94,6 @@ const mobileClose='<button class="iconbutton mobileClose" aria-label="Close atla
 const traceHelp='Trace a route by clicking on the map to set points. Press ESC when done tracing the route. You can name and save a traced route for use later.';
 const paceHelp='After 8 hours of travel you can continue traveling by adding extra hours (forced march).';
 const marchHelp='Each traveler makes a Constitution save for each additional hour of travel. On a failure, they gain one level of exhaustion.';
-function helpInfo(id,label,text){
- return '<span class="atlasHelp"><button type="button" aria-label="'+esc(label)+'" aria-describedby="'+id+'">'+ic('info')+
-   '</button><span class="atlasTip" role="tooltip" id="'+id+'" hidden>'+esc(text)+'</span></span>';
-}
-function closeHelpTip(){
- const tip=panel.querySelector('.atlasTip:not([hidden])');
- if(tip)tip.hidden=true;
- return Boolean(tip);
-}
-function bindHelpTips(){
- for(const group of panel.querySelectorAll('.atlasHelp')){
-   const button=group.querySelector('button'),tip=group.querySelector('[role="tooltip"]');
-   const show=()=>{closeHelpTip();tip.hidden=false};
-   group.onpointerenter=e=>{if(e.pointerType!=='touch')show()};
-   group.onpointerleave=e=>{if(e.pointerType!=='touch'&&document.activeElement!==button)tip.hidden=true};
-   button.onfocus=show;
-   button.onblur=()=>{tip.hidden=true};
-   button.onclick=()=>{button.focus();show()};
- }
-}
-document.addEventListener('pointerdown',e=>{
- if(!e.target.closest('.atlasHelp'))closeHelpTip();
-},true);
 function editHead(title,text,back='Atlas',info=''){
  const heading='<h2>'+esc(title)+'</h2>';
  return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+back+'</button>'+
@@ -157,7 +134,7 @@ function renderPanel(){
  else if(screen==='route'){
    panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','','Atlas',helpInfo('traceHelp','How to trace a route',traceHelp))+
      '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+
-     colorField('routeColor','Route color',draft.color)+routeFields(draft)+'<div class="btnrow routeActions">'+iconBtn('traceMap','route','Add points')+
+     routeFields(draft)+'<div class="btnrow routeActions">'+iconBtn('traceMap','route','Add points')+
      '<button type="button" class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>'+(draft.points.length>=2?iconBtn('editPath','route','Edit path'):'')+
      (!waterRoute(draft)&&Array.isArray(campaign.mapSettings?.roads)?iconBtn('planTrip','route','Plan trip'):'')+'</div>'+
      (removedRoutePoints.length?'<div class="pendingRemoval">Route point removed. '+iconBtn('restorePoint','undo','Restore point')+'</div>':'')+
@@ -166,10 +143,9 @@ function renderPanel(){
    updateStats();
  }
  else if(screen==='detail'){const item=getSelected();if(!item){setScreen('journal');return}const route=selected.type==='routes',note=selected.type==='notes';
-  let stats;
   let html=editHead(note?item.name:route?'Saved route':'Saved marker','','Field Journal')+'<div class="editor">';
   if(!note)html+='<h3 class="coverName">'+esc(item.name)+'</h3>';
-  if(route){stats=estimate(item);html+='<p class="hint">'+esc(item.journey?.profile.name||oldModes[item.mode])+' · '+number(item.pace)+' mph</p>'+routeResults(stats,item)}
+  if(route){displayedEstimate=estimate(item);html+='<p class="hint">'+esc(item.journey?.profile.name||oldModes[item.mode])+' · '+number(item.pace)+' mph</p>'+routeResults(displayedEstimate,item)}
 
   else{if(item.note)html+='<p class="noteText">'+linkedNotes(item.note,esc)+'</p>';if(referenceURL(item.url))html+='<p><a href="'+esc(referenceURL(item.url))+'" target="_blank" rel="noopener noreferrer">'+ic('link')+' Open reference</a></p>'}
   const locate=note?'':mapVisibilityControl(item)+iconBtn('locate','fit','Locate')+
@@ -181,7 +157,6 @@ function renderPanel(){
   panel.innerHTML=html+'</div>';
   if(locate)panel.querySelector('[data-act="locate"]').disabled=hiddenJournalIds.has(item.id);
  }
- bindHelpTips();
  if(screen==='marker'||screen==='route')bindColorField(screen+'Color',color=>{draft.color=color;invalidate(false)});
  panel.querySelectorAll('form button[data-act]').forEach(b=>b.type='button');updatePrompt();
 }
@@ -282,12 +257,20 @@ function crossingResult(s,pace){
    (unknown?'<p class="warn">Estimates exclude delays awaiting a DM ruling.</p>':'');
 }
 
-function statsBox(s,water,pace){return '<div class="resultBox routeCard"><h3>Journey estimate</h3>'+
- '<div class="metric"><span>Distance</span><b>'+s.distance.toFixed(1)+' mi</b></div>'+
- (s.showRoadMileage?'<div class="metric"><span>On road</span><b>'+s.roadMiles.toFixed(1)+' mi</b></div><div class="metric"><span>Off road</span><b>'+Math.max(0,s.distance-s.roadMiles).toFixed(1)+' mi</b></div>'+
- (screen==='route'&&s.offRoadSegments.length?'<p class="hint">Dashed route sections are off road. Use Edit path to adjust them.</p>':''):'')+
- '<div class="metric"><span>Base travel</span><b>'+hours(s.distance/pace)+'</b></div>'+
- '<div class="metric"><span>Difficult terrain</span><b>'+(s.valid?'+'+hours(s.extraMiles/pace):'—')+'</b></div>'+(s.outside>0?'<p class="warn">'+s.outside.toFixed(1)+' mi beyond the base map. Terrain estimates cover the mapped region.</p>':'')+(s.unmatched>=.02?'<p class="warn">'+s.unmatched.toFixed(1)+' mi '+(water?'over land. Trace the waterway or split the journey.':'across open water. Split the crossing into a boat leg.')+'</p>':'')+crossingResult(s,pace)+'</div>'}
+function statsBox(s,water,pace){
+ const roadHelp=helpInfo('offRoadHelp','About off-road sections','Dashed route sections are off road. Use Edit path to adjust them.');
+ const metric=(label,value,info='')=>'<div><dt class="helpLine">'+label+info+'</dt><dd>'+value+'</dd></div>';
+ const roads=s.showRoadMileage?metric('On road',s.roadMiles.toFixed(1)+' mi')+
+   metric('Off road',Math.max(0,s.distance-s.roadMiles).toFixed(1)+' mi',roadHelp):'';
+ const terrainKey=s.difficultSegments.length?'<p class="terrainKey"><span aria-hidden="true"></span>Amber outline · difficult terrain</p>':'';
+ return '<div class="resultBox routeCard"><h3 id="journeyEstimate">Journey estimate</h3>'+
+   '<div class="metric"><span>Distance</span><b>'+s.distance.toFixed(1)+' mi</b></div>'+
+   '<dl class="journeyMetrics">'+roads+metric('Base travel',hours(s.distance/pace))+
+   metric('Difficult terrain',s.valid?'+'+hours(s.extraMiles/pace):'—')+'</dl>'+terrainKey+
+   (s.outside>0?'<p class="warn">'+s.outside.toFixed(1)+' mi beyond the base map. Terrain estimates cover the mapped region.</p>':'')+
+   (s.unmatched>=.02?'<p class="warn">'+s.unmatched.toFixed(1)+' mi '+(water?'over land. Trace the waterway or split the journey.':'across open water. Split the crossing into a boat leg.')+'</p>':'')+
+   crossingResult(s,pace)+(s.distance>0?'<a class="summaryLink" href="#journeyEstimate" data-act="copyTravel">Copy travel summary</a>':'')+'</div>';
+}
 const number=n=>Number(n.toFixed(2)).toLocaleString('en-US');
 function routeFields(route){
  const plan=route.journey;
@@ -296,7 +279,8 @@ function routeFields(route){
  const same=profile&&available.some(m=>m.id===profile.id&&JSON.stringify(copyMode(m))===JSON.stringify(profile));
  const choices=available.map(m=>'<option value="'+esc(m.id)+'" '+(same&&m.id===profile.id?'selected':'')+'>'+esc(m.name)+'</option>').join('');
  const saved=same?'':'<option value="stored" selected>'+esc(profile?.name||oldModes[route.mode])+' (saved settings)</option>';
- let html='<label>Travel mode<select id="mode">'+saved+choices+'</select></label>';
+ let html='<div class="fieldrow routeModeColor"><label>Travel mode<select id="mode">'+saved+choices+'</select></label>'+
+   colorField('routeColor','Route color',route.color)+'</div>';
  if(!plan)return html+'<label>Saved pace (mph)<input type="number" id="pace" min="0.1" max="100" step="any" required value="'+esc(route.pace)+'"></label>';
  if(profile.use_paces){
    const options=Object.entries(paces).map(([k,v])=>'<option value="'+k+'" '+(plan.pace===k?'selected':'')+'>'+v.name+'</option>').join('');
@@ -323,7 +307,16 @@ function estimate(route){
 function editRoutePath(){
  syncDraft();action=null;hover=null;updatePrompt();
  const shape=transformShape(draft,p=>toCanvasFraction(p,world));
- mapControls.begin(campaign.mapSettings,'route',{shape,color:draft.color,done(result){
+ let preview;
+ mapControls.begin(campaign.mapSettings,'route',{shape,draw(editor){
+   // Reuse measured stretches while panning or zooming the same drawing.
+   if(!preview||preview.revision!==editor.revision||preview.map!==campaign.mapSettings||preview.profile!==draft.journey?.profile){
+     const edited=transformShape(editor,p=>fromCanvasFraction(p,world));
+     const route={...draft,points:edited.points,bends:edited.bends};
+     preview={revision:editor.revision,map:campaign.mapSettings,profile:route.journey?.profile,points:sampledPath(route,false,world),stats:estimate(route)};
+   }
+   drawMeasuredRoute(preview.points,draft.color,preview.stats);
+ },done(result){
    if(result){
      const edited=transformShape(result,p=>fromCanvasFraction(p,world));
      removedRoutePoints=[];draft.points=edited.points;draft.bends=edited.bends;
@@ -360,12 +353,13 @@ function dailyTravelPlan(stats,plan){
 function routeResults(stats,route){
  if(!stats)return '<p class="warn">The DM must set the campaign distance scale in Campaign → Map setup before this route can be measured.</p>';
  const plan=route.journey,water=plan?plan.profile.medium==='water':route.mode==='boat';
- const metrics=statsBox(stats,water,route.pace)+(stats.distance>0?'<div class="btnrow"><button type="button" class="btn" data-act="copyTravel">Copy travel summary</button></div>':'');
+ const metrics=statsBox(stats,water,route.pace);
  if(!plan)return metrics;
  const rate=rates(plan);
  const pace=plan.profile.use_paces?paces[plan.pace]:null;
- let html='<div class="resultBox routeCard"><h3>'+(pace?pace.name+' pace':'Fixed speed')+'</h3><p>'+
-   number(rate.day)+' miles per 8-hour day</p>'+(pace?.effect?'<p class="hint">'+esc(pace.effect)+'</p>':'')+'</div>';
+ const effect=pace?.effect?helpInfo('paceEffect','About '+pace.name.toLowerCase()+' pace',pace.effect):'';
+ let html='<div class="resultBox routeCard"><div class="helpLine paceHeading"><h3>'+(pace?pace.name+' pace':'Fixed speed')+'</h3>'+effect+
+   '</div><p>'+number(rate.day)+' miles per 8-hour day</p></div>';
  if(!stats.valid||!stats.distance)return html+metrics;
  const day=dailyTravelPlan(stats,plan);
  html+='<div class="resultBox routeCard dailyPlan"><h3>Daily travel plan</h3>'+
@@ -414,8 +408,8 @@ async function copyTravelSummary(route){
 }
 function updateStats(){
  if(screen!=='route'||!$('routeStats'))return;
- if(!(Number(draft.pace)>0)){ $('routeStats').textContent='Enter a travel rate.';return }
- const stats=estimate(draft);offRoadPreview=stats?.offRoadSegments||[];$('routeStats').innerHTML=routeResults(stats,draft);
+ displayedEstimate=estimate(draft);
+ $('routeStats').innerHTML=Number(draft.pace)>0?routeResults(displayedEstimate,draft):'Enter a travel rate.';
 }
 function syncDraft(){
  if(!draft)return;
@@ -461,7 +455,7 @@ panel.addEventListener('change',e=>{
 });
 panel.addEventListener('submit',async e=>{e.preventDefault();syncDraft();if(!draft||!draft.name.trim()){notify('Enter a name to save.');return}const isRoute=screen==='route';if((isRoute&&draft.points.length<2)||(screen==='marker'&&!draft.point))return;if(!isRoute&&draft.url&&!referenceURL(draft.url)){notify('Use www.example.com or an HTTP or HTTPS address.');return}
  const item={...draft,id:draft.id||crypto.randomUUID(),name:draft.name.trim()};if(isRoute)item.pace=Number(item.pace);const type=isRoute?'routes':screen==='note'?'notes':'markers';if(e.target.dataset.saving)return;e.target.dataset.saving='1';const saved=await saveItem(type,item);delete e.target.dataset.saving;if(saved){detail(type,item.id);notify(isRoute?'Route saved to field journal.':'Entry saved to field journal.')}});
-panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if(!btn||!world)return;const act=btn.dataset.act;
+panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[data-act]');if(!btn||!world)return;const act=btn.dataset.act;
  if(btn.closest('.atlasHelp'))return;
  if(act==='crest'){
    const src='./assets/cormyr-crest-full.webp?v=b930f3538347';
@@ -475,7 +469,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
  switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'planTrip':openTripPlanner();break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);invalidate(false);break;
  case 'planFromMarker':if(selected?.type==='markers'&&it)openTripPlanner('marker-'+it.id);break;
- case 'copyTravel':await copyTravelSummary(screen==='route'?draft:it);break;
+ case 'copyTravel':e.preventDefault();await copyTravelSummary(screen==='route'?draft:it);break;
  case 'editPath':editRoutePath();break;
  case 'undo':
    syncDraft();
@@ -518,6 +512,15 @@ function drawPath(points,color,width,dash=[]){if(points.length<2)return;const c=
  c.moveTo(...view.project(...points[0]));
  for(let i=1;i<points.length;i++)c.lineTo(...view.project(...points[i]));
  c.stroke();c.setLineDash([])}
+function drawMeasuredRoute(points,color,stats){
+ for(const stretch of stats?.difficultSegments||[])drawPath(stretch,'#a45c0c',9);
+ drawPath(points,'#fff2c5',5);
+ drawPath(points,color,2.8);
+ for(const stretch of stats?.offRoadSegments||[]){
+   drawPath(stretch,'#fff2c5',3.5);
+   drawPath(stretch,color,2.8,[5,4]);
+ }
+}
 function pin(point,active,color){const [x,y]=view.project(...point),c=overlay;c.save();c.translate(x,y);c.fillStyle=markerColor(color);c.strokeStyle=active?'#ffda78':'#fff6d7';c.lineWidth=active?3:1.7;c.beginPath();c.moveTo(0,0);c.bezierCurveTo(-2,-5,-8,-9,-8,-14);c.arc(0,-14,8,Math.PI,2*Math.PI);c.bezierCurveTo(8,-9,2,-5,0,0);c.fill();c.stroke();c.beginPath();c.arc(0,-14,2.3,0,Math.PI*2);c.fillStyle='#f7e5b9';c.fill();c.restore()}
 const decorations=new CartographyLayers();
 decorations.redraw=()=>invalidate(false);
@@ -538,16 +541,15 @@ function drawOverlay(){decorations.draw(view,campaign.mapSettings,mapControls.ca
  }
  for(const route of journal.routes){
    if(hiddenJournalIds.has(route.id)||(screen==='route'&&route.id===draft.id))continue;
-   const selectedRoute=selected?.id===route.id,points=sampledPath(route,false,world);
+   const selectedRoute=screen==='detail'&&selected?.type==='routes'&&selected.id===route.id,points=sampledPath(route,false,world);
    c.globalAlpha=selectedRoute?1:.8;
-   drawPath(points,'#faf3d5',selectedRoute?5:3.8);
-   drawPath(points,route.color,selectedRoute?2.6:1.9);
+   if(selectedRoute)drawMeasuredRoute(points,route.color,displayedEstimate);
+   else{drawPath(points,'#faf3d5',3.8);drawPath(points,route.color,1.9)}
  }
  c.globalAlpha=1;
  if(screen==='route'&&mapControls.capture?.type!=='route'){
    const points=sampledPath(draft,false,world);
-   drawPath(points,'#fff2c5',5);drawPath(points,draft.color,2.8);
-   for(const stretch of offRoadPreview){drawPath(stretch,'#fff2c5',3.5);drawPath(stretch,draft.color,2.8,[5,4])}
+   drawMeasuredRoute(points,draft.color,displayedEstimate);
    if(action==='route'){
      if(hover&&draft.points.length)drawPath([draft.points.at(-1),hover],draft.color,1.5,[4,4]);
      for(const p of draft.points){
@@ -642,7 +644,7 @@ canvas.addEventListener('pointerleave',()=>{clearMarkerTip();hover=null;invalida
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
    clearMarkerTip();
-   if(!document.querySelector('dialog[open]')&&closeHelpTip()){e.preventDefault();e.stopPropagation();return}
+   if(closeHelpTip()){e.preventDefault();e.stopPropagation();return}
    if(mapControls.capture&&!document.querySelector('dialog[open]')){e.preventDefault();e.stopPropagation();mapControls.cancel();return}
  }
  if(e.key!=='Escape'||screen!=='route'||document.querySelector('dialog[open]'))return;

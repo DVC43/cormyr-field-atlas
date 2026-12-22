@@ -6,6 +6,42 @@ import {accountLabel, playerAccount} from './usernames.js';
 import {db,campaign,checked,change,importPlate,isDM} from './campaign.js';
 const $=id=>document.getElementById(id);
 export const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function helpInfo(id,label,text){
+  return '<span class="atlasHelp"><button type="button" aria-label="'+escape(label)+'" aria-describedby="'+id+'">'+window.atlasIcon('info')+
+    '</button><span class="atlasTip" role="tooltip" id="'+id+'" hidden>'+escape(text)+'</span></span>';
+}
+export function closeHelpTip(){
+  const tip=document.querySelector('.atlasTip:not([hidden])');
+  if(tip)tip.hidden=true;
+  return Boolean(tip);
+}
+function openHelpTip(group){
+  closeHelpTip();
+  group.querySelector('.atlasTip').hidden=false;
+}
+document.addEventListener('pointerover',e=>{
+  const group=e.target.closest('.atlasHelp');
+  if(group&&e.pointerType!=='touch'&&!group.contains(e.relatedTarget))openHelpTip(group);
+});
+document.addEventListener('pointerout',e=>{
+  const group=e.target.closest('.atlasHelp');
+  if(group&&e.pointerType!=='touch'&&!group.contains(e.relatedTarget)&&!group.contains(document.activeElement))group.querySelector('.atlasTip').hidden=true;
+});
+document.addEventListener('focusin',e=>{
+  const group=e.target.closest('.atlasHelp');
+  if(group)openHelpTip(group);
+});
+document.addEventListener('focusout',e=>{
+  const group=e.target.closest('.atlasHelp');
+  if(group)group.querySelector('.atlasTip').hidden=true;
+});
+document.addEventListener('click',e=>{
+  const button=e.target.closest('.atlasHelp button');
+  if(button)openHelpTip(button.parentElement);
+});
+document.addEventListener('pointerdown',e=>{
+  if(!e.target.closest('.atlasHelp'))closeHelpTip();
+},true);
 const btn=(id,text)=>'<button class="btn" type="button" id="'+id+'">'+escape(text)+'</button>';
 export function settingsList(items,prefix,label=item=>item.name){
   if(!items.length)return '';
