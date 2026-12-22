@@ -82,8 +82,11 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .journeyMetrics .atlasTip{inset-inline-start:auto;inset-inline-end:0;width:100cqi}
 .routeCard .summaryLink{display:inline-block;margin-top:.65rem;color:var(--green)}
 .editor .paceHeading h3{margin:0}
-.routeCard .terrainKey{display:flex;align-items:center;gap:.4rem;margin:.65rem 0 0}
-.terrainKey span{width:1.6rem;height:9px;flex:none;border-block:2px solid #a45c0c;background:#fff2c5;border-radius:3px}
+#difficultTerrainHelp::before{content:"";display:inline-block;vertical-align:middle;width:1.8rem;height:9px;margin-inline-end:.45rem;border-block:2px solid #a45c0c;background:linear-gradient(#fff2c5 25%,#81523b 25% 75%,#fff2c5 75%);border-radius:3px}
+#campaignDialog .dialogHead>div{flex:1;min-width:0}
+.campaignHeading:has(.atlasHelp){margin-bottom:12px}
+.campaignHeading:has(.atlasHelp) h2{margin:0}
+.campaignHeading .atlasTip{width:min(100%,23rem);top:100%}
 #routeForm .btnrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 #routeForm .btnrow>.btn{min-width:0;white-space:normal;padding-inline:5px}
 .editor .routeActions .btn{gap:4px}

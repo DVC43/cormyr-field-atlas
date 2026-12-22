@@ -1,5 +1,5 @@
 import {confirmRemoval,bindImageRemoval} from './removals.js';
-import {groups,entriesFor,entryList,editEntries,entryFields,readEntry,bindEntryEditors,readEntries,photo,loadImages,EntryDetails} from './place-entries.js?v=dbf94bb89824';
+import {groups,entriesFor,entryList,editEntries,entryFields,readEntry,bindEntryEditors,readEntries,photo,loadImages,EntryDetails} from './place-entries.js?v=7a149b2f8ea0';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc} from './campaign-panel.js';
@@ -7,7 +7,7 @@ import {accountLabel} from './usernames.js';
 import {uploadImage, imageTypes} from './media.js';
 
 const $ = id => document.getElementById(id);
-const options={...Object.fromEntries(Object.entries(groups).map(([id,g])=>[id,g.title])),image:'Location image'};
+const options={...Object.fromEntries(Object.entries(groups).map(([id,g])=>[id,g.title])),image:'Location Image'};
 const button = (id,label) => '<button type="button" class="btn" id="'+id+'">'+esc(label)+'</button>';
 const textField = (id,label,value,max) => '<label>'+label+'<input required id="'+id+'" maxlength="'+max+'" value="'+esc(value)+'"></label>';
 const area = (id,label,value,max) => '<label>'+label+'<textarea id="'+id+'" maxlength="'+max+'">'+esc(value)+'</textarea></label>';
@@ -92,10 +92,10 @@ export class MapKey {
     return JSON.stringify([this.types.map(k=>[k.id,k.version]),this.places.map(p=>[p.id,p.version])]);
   }
   list(){
-    const filters='<label>Find a location<input type="search" id="legendSearch" autocomplete="off" value="'+esc(this.searchText)+'"></label>'+
-      (isDM()?'<label>Visibility<select id="legendVisibility"><option value="all">All locations</option><option value="revealed">Revealed</option><option value="hidden">DM only</option></select></label>':'');
+    const filters='<label>Find A Location<input type="search" id="legendSearch" autocomplete="off" value="'+esc(this.searchText)+'"></label>'+
+      (isDM()?'<label>Visibility<select id="legendVisibility"><option value="all">All Locations</option><option value="revealed">Revealed</option><option value="hidden">DM Only</option></select></label>':'');
     this.show('legend','Map Legend','<div class="legendFilters">'+filters+'</div>'+
-      (isDM()?'<div class="btnrow">'+button('newKey','New key entry')+'</div>':'')+'<div id="legendResults"></div>');
+      (isDM()?'<div class="btnrow">'+button('newKey','New Key Entry')+'</div>':'')+'<div id="legendResults"></div>');
     $('legendSearch').oninput=()=>{this.searchText=$('legendSearch').value;this.legendResults()};
     if(isDM()){
       $('legendVisibility').value=this.visibility||'all';
@@ -119,12 +119,12 @@ export class MapKey {
     for(const [i,k] of this.types.entries()){
       const places=locationsByType.get(k.id)||[];
       if(filtered&&!places.length)continue;
-      const actions=editing?'<div class="btnrow legendActions">'+button('editType-'+i,'Edit key entry')+button('placeType-'+i,'Place on map')+'</div>':'';
+      const actions=editing?'<div class="btnrow legendActions">'+button('editType-'+i,'Edit Key Entry')+button('placeType-'+i,'Place On Map')+'</div>':'';
       const rows=places.map(p=>'<li><div><button class="backbtn detailLink" type="button" data-place="'+esc(p.id)+'">'+esc(p.name)+'</button>'+
-        (editing?'<small class="legendVisibility">'+(p.revealed?'Revealed':'DM only')+'</small>':'')+'</div>'+
-        '<button class="btn" type="button" data-locate="'+esc(p.id)+'" aria-label="Show '+esc(p.name)+' on map">Show on map</button></li>');
+        (editing?'<small class="legendVisibility">'+(p.revealed?'Revealed':'DM Only')+'</small>':'')+'</div>'+
+        '<button class="btn" type="button" data-locate="'+esc(p.id)+'" aria-label="Show '+esc(p.name)+' On Map">Show On Map</button></li>');
       const locations=places.length?'<details class="symbolLocations" data-symbol="'+esc(k.id)+'" '+
-        (filtered?'open data-filtered':this.expanded.has(k.id)?'open':'')+'><summary>View locations ('+places.length+')</summary><ul>'+rows.join('')+'</ul></details>':'<p class="hint">No placed locations yet.</p>';
+        (filtered?'open data-filtered':this.expanded.has(k.id)?'open':'')+'><summary>View Locations ('+places.length+')</summary><ul>'+rows.join('')+'</ul></details>':'<p class="hint">No placed locations yet.</p>';
       body+='<section class="keyItem">'+image(k.icon_path,'','keyIcon')+'<div><h3>'+esc(k.label)+'</h3>'+
         (k.details?prose(k.details):'')+actions+locations+'</div></section>';
     }
@@ -165,12 +165,12 @@ export class MapKey {
   editType(k){
     if(!isDM())return;
     const enabled=k?.enabled||[];
-    this.show('edit',k?'Edit key entry':'New key entry','<form id="keyForm">'+textField('keyLabel','Icon label',k?.label,120)+
-      image(k?.icon_path,'Current icon','keyIcon')+fileInput('keyIcon',k?'Replace icon (optional)':'Icon image',!k)+
-      '<p class="hint">For clear detail at high zoom, use an original icon at least 256 pixels on its longest side.</p>'+area('keyDetails','Icon details (optional)',k?.details,15000)+
-      '<fieldset><legend>Optional location fields</legend>'+Object.entries(options).map(([id,title])=>check('enable-'+id,title,enabled.includes(id))).join('')+'</fieldset>'+
-      '<div id="keyDefault">'+image(k?.image_path,'Current default image','keyPhoto')+fileInput('typeImage','Default location image (optional)')+(k?.image_path?check('clearDefault','Remove default image',false):'')+'</div>'+
-      '<div class="btnrow"><button type="submit" class="btn primary">Save key entry</button>'+(k?button('deleteKey','Delete key type'):'')+'</div></form>',()=>this.list());
+    this.show('edit',k?'Edit Key Entry':'New Key Entry','<form id="keyForm">'+textField('keyLabel','Icon Label',k?.label,120)+
+      image(k?.icon_path,'Current icon','keyIcon')+fileInput('keyIcon',k?'Replace Icon (Optional)':'Icon Image',!k)+
+      '<p class="hint">For clear detail at high zoom, use an original icon at least 256 pixels on its longest side.</p>'+area('keyDetails','Icon Details (Optional)',k?.details,15000)+
+      '<fieldset><legend>Optional Location Fields</legend>'+Object.entries(options).map(([id,title])=>check('enable-'+id,title,enabled.includes(id))).join('')+'</fieldset>'+
+      '<div id="keyDefault">'+image(k?.image_path,'Current default image','keyPhoto')+fileInput('typeImage','Default Location Image (Optional)')+(k?.image_path?check('clearDefault','Remove Default Image',false):'')+'</div>'+
+      '<div class="btnrow"><button type="submit" class="btn primary">Save Key Entry</button>'+(k?button('deleteKey','Delete Key Type'):'')+'</div></form>',()=>this.list());
     bindImageRemoval($('clearDefault'),$('typeImage'));
     if(k)listen('deleteKey',()=>this.deleteType(k));
     const toggle=()=>$('keyDefault').hidden=!$('enable-image').checked;
@@ -190,7 +190,7 @@ export class MapKey {
     const placements=this.places.filter(p=>p.type_id===k.id);
     const count=placements.length;
     const scope=count?'This also deletes '+count+' placed '+(count===1?'location':'locations')+' and their location details, including establishment and NPC entries. Party notes move to the Field Journal under their original authors.':'This icon has no placed locations.';
-    if(!await confirmRemoval({title:'Delete Map Legend type “'+k.label+'”?',action:'Delete key type',detail:scope,items:placements.map(p=>p.name)}))return;
+    if(!await confirmRemoval({title:'Delete Map Legend type “'+k.label+'”?',action:'Delete Key Type',detail:scope,items:placements.map(p=>p.name)}))return;
     const expected=Object.fromEntries(placements.map(p=>[p.id,p.version]));
     const archived=checked(await db.rpc('atlas_delete_key_type',{key_id:k.id,expected_version:k.version,expected_places:expected}));
     await this.api.refresh();this.list();
@@ -231,15 +231,15 @@ export class MapKey {
       {text:$('locationNote').value,prior:this.notePrior}:null;
     const section=kind=>sections.find(s=>s.kind===kind);
     const link=referenceURL(place.reference);
-    let body='<div class="keyItem">'+image(k.icon_path,'','keyIcon')+'<p>'+esc(k.label)+(isDM()?' · '+(place.revealed?'Revealed':'DM only'):'')+'</p></div>'+
-      '<div class="btnrow locationActions">'+button('locatePlace','Show on map')+(!campaign.preview?button('planFromPlace','Plan trip from here'):'')+(isDM()?button('editPlace','Edit')+button('movePlace','Move')+button('deletePlace','Delete'):'')+'</div>'+
-      prose(place.pc_details)+(link?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(link)+'">Open reference link</a></p>':'')+
-      (isDM()&&secret?.dm_details?'<h3>DM only</h3>'+prose(secret.dm_details):'');
+    let body='<div class="keyItem">'+image(k.icon_path,'','keyIcon')+'<p>'+esc(k.label)+(isDM()?' · '+(place.revealed?'Revealed':'DM Only'):'')+'</p></div>'+
+      '<div class="btnrow locationActions">'+button('locatePlace','Show On Map')+(!campaign.preview?button('planFromPlace','Plan Trip From Here'):'')+(isDM()?button('editPlace','Edit')+button('movePlace','Move')+button('deletePlace','Delete'):'')+'</div>'+
+      prose(place.pc_details)+(link?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(link)+'">Open Reference Link</a></p>':'')+
+      (isDM()&&secret?.dm_details?'<h3>DM Only</h3>'+prose(secret.dm_details):'');
     const enabled=place.enabled_fields??k.enabled;
     const visibleEntries=entries.filter(e=>enabled.includes(e.kind));
     const placePhoto=enabled.includes('image')?(section('image')?.image_path||k.image_path):null;
     for(const kind of enabled){
-      if(kind==='image')body+=photo(placePhoto,place.name+' location image');
+      if(kind==='image')body+=photo(placePhoto,place.name+' Location Image');
       else if(groups[kind])body+=entryList(kind,visibleEntries.filter(e=>e.kind===kind));
     }
     body+='<h3>Party notes</h3>';
@@ -247,7 +247,7 @@ export class MapKey {
     if(!notes.length)body+=prose('No party notes yet.');
     const own=notes.find(n=>n.author_id===campaign.user.id);
     this.notePrior=pending?pending.prior:own;
-    if(!isDM()&&!campaign.preview)body+='<form id="noteForm">'+area('locationNote','Your note',this.notePrior?.body,15000)+'<div class="btnrow"><button class="btn primary" type="submit">Save my note</button>'+(this.notePrior?button('deleteNote','Delete my note'):'')+'</div></form>';
+    if(!isDM()&&!campaign.preview)body+='<form id="noteForm">'+area('locationNote','Your Note',this.notePrior?.body,15000)+'<div class="btnrow"><button class="btn primary" type="submit">Save My Note</button>'+(this.notePrior?button('deleteNote','Delete My Note'):'')+'</div></form>';
     this.show('detail',place.name,body,()=>this.list());
     this.cards.sync(visibleEntries,placePhoto);
     $('referenceContent').querySelectorAll('[data-entry]').forEach(btn=>{
@@ -264,7 +264,7 @@ export class MapKey {
       listen('editPlace',()=>this.editPlace(k,place,sections,secret,entries));
       listen('deletePlace',async()=>{
         const archive=notes.length===1?'1 party note moves':notes.length+' party notes move';
-        if(!await confirmRemoval({title:'Delete location “'+place.name+'”?',action:'Delete location',
+        if(!await confirmRemoval({title:'Delete location “'+place.name+'”?',action:'Delete Location',
           detail:'This removes the placement and its location details. The '+k.label+' icon stays in the Map Legend.'+
             (notes.length?' '+archive+' to the Field Journal with original authorship.':' This location has no party notes.'),
           items:entries.map(e=>groups[e.kind].one+' · '+(e.name||'Unnamed'))}))return;
@@ -283,7 +283,7 @@ export class MapKey {
         await this.detail(place);
       },'submit');
       if(prior)listen('deleteNote',async()=>{
-        if(!await confirmRemoval({title:'Delete your note on “'+place.name+'”?',action:'Delete note',
+        if(!await confirmRemoval({title:'Delete your note on “'+place.name+'”?',action:'Delete Note',
           detail:'This removes your saved note from this location for everyone in the party.'}))return;
         await change('atlas_place_notes',{},prior,true);await this.detail(place);
       });
@@ -314,16 +314,16 @@ export class MapKey {
     const section=kind=>sections.find(s=>s.kind===kind);
     const priorImage=section('image')?.image_path;
     const kinds=Object.keys(options),enabled=p.enabled_fields??k.enabled;
-    const controls='<fieldset><legend>Optional fields for this location</legend>'+
-      check('inheritFields','Use Map Legend defaults',p.enabled_fields==null)+kinds.map(kind=>check('field-'+kind,options[kind],enabled.includes(kind))).join('')+
+    const controls='<fieldset><legend>Optional Fields For This Location</legend>'+
+      check('inheritFields','Use Map Legend Defaults',p.enabled_fields==null)+kinds.map(kind=>check('field-'+kind,options[kind],enabled.includes(kind))).join('')+
       '<p class="hint">Turn a field off to hide it. Its saved contents return when you turn it on again.</p></fieldset>';
-    const fields=kinds.map(kind=>'<div id="section-'+kind+'" '+(enabled.includes(kind)?'':'hidden')+'>'+(kind==='image'?image(priorImage||k.image_path,'Location image','keyPhoto')+fileInput('placeImage','Location image (optional)')+
-      (priorImage?check('clearPlaceImage','Remove location image and use key default',false):''):editEntries(kind,entries.filter(e=>e.kind===kind)))+'</div>').join('');
+    const fields=kinds.map(kind=>'<div id="section-'+kind+'" '+(enabled.includes(kind)?'':'hidden')+'>'+(kind==='image'?image(priorImage||k.image_path,'Location Image','keyPhoto')+fileInput('placeImage','Location Image (Optional)')+
+      (priorImage?check('clearPlaceImage','Remove Location Image And Use Key Default',false):''):editEntries(kind,entries.filter(e=>e.kind===kind)))+'</div>').join('');
     const back=()=>p.id?this.detail(this.places.find(v=>v.id===p.id)||p).catch(e=>this.api.notify(e.message)):this.list();
-    this.show('edit',p.id?'Edit location':'Place '+k.label,'<form id="placeForm">'+textField('placeName','Location name',p.name,150)+
-      check('revealed','Reveal to players',p.revealed)+area('pcDetails','Player details',p.pc_details,30000)+area('dmDetails','DM-only details',secret?.dm_details,30000)+
-      '<label>Reference link (optional)<input id="placeLink" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" value="'+esc(p.reference)+'"></label>'+controls+fields+
-      '<button type="submit" class="btn primary">Save location</button></form>',back);
+    this.show('edit',p.id?'Edit Location':'Place '+k.label,'<form id="placeForm">'+textField('placeName','Location Name',p.name,150)+
+      check('revealed','Reveal To Players',p.revealed)+area('pcDetails','Player Details',p.pc_details,30000)+area('dmDetails','DM-Only Details',secret?.dm_details,30000)+
+      '<label>Reference Link (Optional)<input id="placeLink" type="text" inputmode="url" autocapitalize="none" spellcheck="false" maxlength="3000" value="'+esc(p.reference)+'"></label>'+controls+fields+
+      '<button type="submit" class="btn primary">Save Location</button></form>',back);
     const selected=()=>kinds.filter(kind=>$('field-'+kind).checked);
     const showFields=()=>kinds.forEach(kind=>{$('section-'+kind).hidden=!$('field-'+kind).checked});
     $('inheritFields').onchange=()=>{

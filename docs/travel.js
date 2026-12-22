@@ -1,4 +1,4 @@
-export const terrainNames=['Open lowland','Woodland','Moorland','Marsh','Foothills','Mountain','Fresh water','Inland sea','Escarpment','Desert','Road','Trail'];
+export const terrainNames=['Open Lowland','Woodland','Moorland','Marsh','Foothills','Mountain','Fresh Water','Inland Sea','Escarpment','Desert','Road','Trail'];
 export const landCosts=[1,2,1,2,1,2,1,1,2,1,1,1];
 export const originalTerrain=terrainNames.map((name,i)=>({name,difficult:landCosts[i]===2}));
 // Area kinds and saved mode overrides use permanent catalog positions.
@@ -15,7 +15,7 @@ export function terrainOverrides(mode){
   });
   return result;
 }
-export const oldModes={walk:'On foot',ride:'Horseback',boat:'Boat'};
+export const oldModes={walk:'On Foot',ride:'Horseback',boat:'Boat'};
 export const paces={
   slow:{name:'Slow',hourly:2,daily:18,effect:'The party can use stealth.'},
   normal:{name:'Normal',hourly:3,daily:24},

@@ -51,9 +51,11 @@ export function settingsList(items,prefix,label=item=>item.name){
 const check=(id,label,on)=>'<label class="inlineCheck"><input id="'+id+'" type="checkbox" '+(on?'checked':'')+'>'+escape(label)+'</label>';
 const field=(id,label,value,max=150)=>'<label>'+escape(label)+'<input required id="'+id+'" maxlength="'+max+'" value="'+escape(value)+'"></label>';
 export function status(text){$('campaignStatus').textContent=text}
-export function show(title,html,back){
+export function show(title,html,back,titleHelp=''){
   const nav=$('campaignBack');nav.hidden=!back;nav.onclick=back?()=>Promise.resolve(back()).catch(e=>status(e.message)):null;
-  $('campaignTitle').textContent=title;$('campaignBody').innerHTML=html;status('');
+  $('campaignTitle').textContent=title;
+  const help=$('campaignTitleHelp');help.innerHTML=titleHelp;help.hidden=!titleHelp;
+  $('campaignBody').innerHTML=html;status('');
   if(!$('campaignDialog').open)$('campaignDialog').showModal();
 }
 export function run(id,fn,event='click'){
@@ -70,7 +72,7 @@ export async function signOut(){
   const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;location.reload();
 }
 export function seedInput(target,report){
-  const label=document.createElement('label');label.className='btn';label.textContent='Import private Map B folder';
+  const label=document.createElement('label');label.className='btn';label.textContent='Import Private Map B Folder';
   const input=document.createElement('input');input.type='file';input.webkitdirectory=true;input.multiple=true;input.hidden=true;label.append(input);target.append(label);
   input.onchange=async()=>{input.disabled=true;try{await importPlate(input.files,report);location.reload()}catch(e){report(e.message);input.disabled=false;input.value=''}};
 }
@@ -79,7 +81,7 @@ export function setupCampaignNav(api){
   $('campaignNav').hidden=false;
   $('dmTools').hidden=!isDM();
   const preview=$('previewMode');
-  preview.textContent=campaign.preview?'Return to DM view':'Preview as player';
+  preview.textContent=campaign.preview?'Return To DM View':'Preview As Player';
   preview.onclick=()=>{
     sessionStorage.setItem('atlas-preview',campaign.preview?'':'1');location.reload();
   };
@@ -94,7 +96,7 @@ export function setupCampaignNav(api){
   }
 }
 async function party(api){
-  show('Manage players','<p role="status">Loading players…</p>',closeSettings);
+  show('Manage Players','<p role="status">Loading players…</p>',closeSettings);
   const loading=$('campaignBody').firstElementChild;
   let members;
   try{members=await playerRequest('manage',{},true)}catch(err){
@@ -102,9 +104,9 @@ async function party(api){
     return;
   }
   if(!loading.isConnected||!$('campaignDialog').open)return;
-  show('Manage players','<form id="addPlayer"><label>Player username<input id="newName" required minlength="3" maxlength="32" autocapitalize="none" spellcheck="false"></label><button class="btn primary">Add player</button></form>'+
+  show('Manage Players','<form id="addPlayer"><label>Player Username<input id="newName" required minlength="3" maxlength="32" autocapitalize="none" spellcheck="false"></label><button class="btn primary">Add Player</button></form>'+
     '<p class="hint">New players choose their name at sign-in. They can set a password or leave it blank.</p>'+
-    settingsList(members,'player',m=>accountLabel(m.email)+(m.protected?' · Password set':m.id?' · Name only':' · Setup needed')),closeSettings);
+    settingsList(members,'player',m=>accountLabel(m.email)+(m.protected?' · Password Set':m.id?' · Name Only':' · Setup Needed')),closeSettings);
   run('addPlayer',async()=>{
     const name=accountLabel(playerAccount($('newName').value));
     await playerRequest('add',{name},true);await party(api);status('Player added.');
@@ -113,19 +115,19 @@ async function party(api){
 }
 function managePlayer(member,api){
   const who=accountLabel(member.email),target={email:member.email,id:member.id};
-  show(who,'<form id="passwordForm"><label>New player password<input id="newPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label><div class="btnrow"><button class="btn primary">Set password</button>'+
-    (member.protected||!member.id?btn('clearPassword',member.id?'Remove password':'Enable name-only access'):'')+btn('removePlayer','Remove player')+'</div></form>',()=>party(api));
+  show(who,'<form id="passwordForm"><label>New Player Password<input id="newPassword" type="password" required minlength="8" maxlength="72" autocomplete="new-password"></label><div class="btnrow"><button class="btn primary">Set Password</button>'+
+    (member.protected||!member.id?btn('clearPassword',member.id?'Remove Password':'Enable Name-Only Access'):'')+btn('removePlayer','Remove Player')+'</div></form>',()=>party(api));
   async function update(value){
     await playerRequest('password',{...target,password:value},true);await party(api);
     status(value?'Password updated.':'Player can now enter by name.');
   }
   run('passwordForm',()=>update($('newPassword').value),'submit');
   if($('clearPassword'))run('clearPassword',async()=>{
-    const action=member.id?'Remove password':'Enable name-only access';
+    const action=member.id?'Remove Password':'Enable Name-Only Access';
     if(await confirmRemoval({title:action+' for '+who+'?',action,detail:'Anyone who selects this name will be able to enter the atlas and act as this player.'}))await update('');
   });
   run('removePlayer',async()=>{
-    if(!await confirmRemoval({title:'Remove player “'+who+'”?',action:'Remove player',
+    if(!await confirmRemoval({title:'Remove player “'+who+'”?',action:'Remove Player',
       detail:'This removes their campaign access. Their journal entries stay under their original name.'}))return;
     await playerRequest('remove',target,true);await api.refresh();await party(api);status('Player removed.');
   });
@@ -133,12 +135,12 @@ function managePlayer(member,api){
 function artList(api){
   const layers=campaign.artwork;
   const list=layers.map((art,i)=>{
-    const label=art.deleting?'Removal pending':art.revealed?'Players and DM':'DM only';
+    const label=art.deleting?'Removal pending':art.revealed?'Players and DM':'DM Only';
     return '<li><div>'+btn('art-'+i,art.name)+'<small>'+(i===0?'Base · ':'')+label+'</small></div><div class="btnrow">'+
-      (i>0?btn('lower-'+i,'Move down'):'')+(i+1<layers.length?btn('raise-'+i,'Move up'):'')+'</div></li>';
+      (i>0?btn('lower-'+i,'Move Down'):'')+(i+1<layers.length?btn('raise-'+i,'Move Up'):'')+'</div></li>';
   }).reverse().join('');
   show('Map Layers','<p class="hint">The lowest visible layer is the base. Transparent areas show the artwork underneath.</p>'+
-    btn('addArt','Add artwork')+'<ul class="artStack">'+list+'</ul>',closeSettings);
+    btn('addArt','Add Artwork')+'<ul class="artStack">'+list+'</ul>',closeSettings);
   run('addArt',()=>artEdit(null,api));
   async function move(index,delta){
     const expected=layers.map(a=>a.id),ordered=expected.slice();
@@ -153,13 +155,13 @@ function artList(api){
   });
 }
 function artEdit(art,api){
-  const coords=[['x','Left offset (%)',0,-100,100],['y','Top offset (%)',0,-100,100],['width','Width (%)',100,.1,300],['height','Height (%)',100,.1,300],['opacity','Opacity (%)',100,0,100]];
+  const coords=[['x','Left Offset (%)',0,-100,100],['y','Top Offset (%)',0,-100,100],['width','Width (%)',100,.1,300],['height','Height (%)',100,.1,300],['opacity','Opacity (%)',100,0,100]];
   const back=()=>artList(api);
-  const remove=art?btn('deleteArt',art.deleting?'Finish removing artwork':'Delete artwork'):'';
-  const form='<form id="artForm">'+field('artName','Layer name',art?.name||'')+'<label>'+(art?'Replace image (optional)':'Image file')+'<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>' +'<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+check('artRevealed','Available in player view',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save artwork</button>'+remove+'</div></form>';
-  show(art?'Edit artwork':'Add artwork',art?.deleting?remove:form,back);
+  const remove=art?btn('deleteArt',art.deleting?'Finish Removing Artwork':'Delete Artwork'):'';
+  const form='<form id="artForm">'+field('artName','Layer Name',art?.name||'')+'<label>'+(art?'Replace Image (Optional)':'Image File')+'<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>' +'<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+check('artRevealed','Available In Player View',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save Artwork</button>'+remove+'</div></form>';
+  show(art?'Edit Artwork':'Add Artwork',art?.deleting?remove:form,back);
   if(art)run('deleteArt',async()=>{
-    const action=art.deleting?'Finish removal':'Delete layer';
+    const action=art.deleting?'Finish Removal':'Delete Layer';
     const image=art.path.startsWith('uploads/')?' Its uploaded image will also be deleted.':'';
     const base=api.current().art?.id===art.id?' The next visible layer, if any, becomes the base.':'';
     if(!await confirmRemoval({title:action+' “'+art.name+'”?',action,detail:'This removes the artwork layer from the campaign map.'+image+base}))return;
@@ -170,7 +172,7 @@ function artEdit(art,api){
   if(art?.deleting)return;
   if(art){
     const file=$('imageFile'),undo=document.createElement('button');
-    undo.type='button';undo.className='btn';undo.textContent='Undo replacement';undo.hidden=true;
+    undo.type='button';undo.className='btn';undo.textContent='Undo Replacement';undo.hidden=true;
     file.closest('label').after(undo);
     file.onchange=()=>{undo.hidden=!file.files.length};
     undo.onclick=()=>{file.value='';undo.hidden=true;file.focus()};
@@ -180,7 +182,7 @@ function artEdit(art,api){
     for(const [k] of coords)fields[k]=Number($('art-'+k).value)/(k==='opacity'?100:1);
     const file=$('imageFile').files[0];
     const replacingUpload=file&&art?.path.startsWith('uploads/');
-    if(replacingUpload&&!await confirmRemoval({title:'Replace the image for “'+art.name+'”?',action:'Replace image',
+    if(replacingUpload&&!await confirmRemoval({title:'Replace the image for “'+art.name+'”?',action:'Replace Image',
       detail:'Saving this layer will delete its previous uploaded image and display '+file.name+' in its place.'}))return;
     if(file)fields.path=await uploadImage(file);
     if(!art)fields.id=crypto.randomUUID();
@@ -192,8 +194,8 @@ function artEdit(art,api){
 
 function travelList(api){
   const modes=campaign.modes;
-  show('Travel settings',settingsList(modes,'travel',m=>m.name+' · '+m.mph+' mph')+
-    '<div class="btnrow">'+btn('addMode','Add travel mode')+'</div>',closeSettings);
+  show('Travel Settings',settingsList(modes,'travel',m=>m.name+' · '+m.mph+' mph')+
+    '<div class="btnrow">'+btn('addMode','Add Travel Mode')+'</div>',closeSettings);
   run('addMode',()=>editMode(null,api));
   modes.forEach((m,i)=>run('travel-'+i,()=>editMode(m,api)));
 }
@@ -203,12 +205,12 @@ function editMode(prior,api){
   const values=catalog?terrainOverrides(mode):mode.costs;
   const costs=types.map(type=>'<label>'+escape(type.name)+'<input id="cost-'+type.kind+'" type="number" min="1" max="10" step="any" '+
     (catalog?'placeholder="Default · '+terrainDefault(type,waterKind(type.kind)?'water':'land')+'×"':'required')+' value="'+escape(values[type.kind]??'')+'"></label>').join('');
-  show(prior?'Edit travel mode':'Add travel mode','<form id="modeForm">'+field('modeName','Mode name',mode.name,60)+
-    '<label>Normal travel rate (mph)<input id="modeRate" type="number" min="0.1" max="100" step="any" required value="'+mode.mph+'"></label>'+
-    '<label>Travels on<select id="modeMedium"><option value="land">Land</option><option value="water">Water</option></select></label>'+
-    check('usePaces','Use slow, normal and fast paces and forced-march saves',mode.use_paces)+
-    '<fieldset><legend>Terrain cost multipliers</legend><p class="hint">'+(catalog?'Leave a cost blank to follow the terrain default. Enter a multiplier to override it for this mode.':'1× is ordinary travel. 2× costs twice as much movement.')+'</p><div class="fieldrow">'+costs+'</div></fieldset>'+
-    '<div class="btnrow"><button class="btn primary" type="submit">Save travel mode</button>'+(prior?btn('deleteMode','Delete travel mode'):'')+'</div></form>',()=>travelList(api));
+  show(prior?'Edit Travel Mode':'Add Travel Mode','<form id="modeForm">'+field('modeName','Mode Name',mode.name,60)+
+    '<label>Normal Travel Rate (mph)<input id="modeRate" type="number" min="0.1" max="100" step="any" required value="'+mode.mph+'"></label>'+
+    '<label>Travels On<select id="modeMedium"><option value="land">Land</option><option value="water">Water</option></select></label>'+
+    check('usePaces','Use Slow, Normal And Fast Paces And Forced-March Saves',mode.use_paces)+
+    '<fieldset><legend>Terrain Cost Multipliers</legend><p class="hint">'+(catalog?'Leave a cost blank to follow the terrain default. Enter a multiplier to override it for this mode.':'1× is ordinary travel. 2× costs twice as much movement.')+'</p><div class="fieldrow">'+costs+'</div></fieldset>'+
+    '<div class="btnrow"><button class="btn primary" type="submit">Save Travel Mode</button>'+(prior?btn('deleteMode','Delete Travel Mode'):'')+'</div></form>',()=>travelList(api));
   const medium=$('modeMedium');
   medium.value=mode.medium;
   function showCosts(){types.forEach(({kind:i})=>{
@@ -229,7 +231,7 @@ function editMode(prior,api){
     await change('atlas_travel_modes',fields,prior);await api.refresh();travelList(api);status('Travel mode saved.');
   },'submit');
   if(prior)run('deleteMode',async()=>{
-    if(!await confirmRemoval({title:'Delete travel mode “'+prior.name+'”?',action:'Delete travel mode',
+    if(!await confirmRemoval({title:'Delete travel mode “'+prior.name+'”?',action:'Delete Travel Mode',
       detail:'New routes will lose this travel option. Saved routes keep their stored travel settings.'}))return;
     await change('atlas_travel_modes',{},prior,true);await api.refresh();travelList(api);
   });

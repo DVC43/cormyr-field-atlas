@@ -65,11 +65,11 @@ export function cartographySetup(editor,map,back){
   if(!Array.isArray(map.borders)||!Array.isArray(map.map_labels)){
     show('Cartography','<p>Install the Cartography Setup update on the NAS to manage borders and map labels.</p>',back);return;
   }
-  const roads=Array.isArray(map.roads)?settingsList(map.roads,'road',r=>r.name+' · '+roadKinds[r.kind])+button('newRoad','Draw road'):'<p class="hint">Install the Road Network update on the NAS to draw roads.</p>';
-  const bordersHelp=helpInfo('bordersHelp','About borders','Kingdoms have solid outlines. Independent city-states have dashed outlines.');
+  const roads=Array.isArray(map.roads)?settingsList(map.roads,'road',r=>r.name+' · '+roadKinds[r.kind])+button('newRoad','Draw Road'):'<p class="hint">Install the Road Network update on the NAS to draw roads.</p>';
+  const bordersHelp=helpInfo('bordersHelp','About Borders','Kingdoms have solid outlines. Independent city-states have dashed outlines.');
   show('Cartography','<fieldset><legend>Road network</legend>'+roads+'</fieldset><fieldset><legend><span class="helpLine cartographyHelp">Borders'+bordersHelp+'</span></legend>'+
-    settingsList(map.borders,'border')+button('addBorder','Draw border')+'</fieldset><fieldset><legend>Map labels</legend>'+
-    settingsList(map.map_labels,'label')+button('addLabel','Add map label')+'</fieldset>',back);
+    settingsList(map.borders,'border')+button('addBorder','Draw Border')+'</fieldset><fieldset><legend>Map Labels</legend>'+
+    settingsList(map.map_labels,'label')+button('addLabel','Add Map Label')+'</fieldset>',back);
   if(Array.isArray(map.roads)){
     run('newRoad',()=>{
       if(map.roads.length>=250)throw new Error('The campaign can hold up to 250 roads.');
@@ -90,7 +90,7 @@ function saveItem(editor,map,key,item){
 }
 function bindDelete(editor,map,key,item){
   if($('removeFeature'))run('removeFeature',async()=>{
-    const border=key==='borders',kind=border?'border':'map label';
+    const border=key==='borders',kind=border?'Border':'Map Label';
     if(await confirmRemoval({title:'Delete '+kind+' “'+map[key].find(i=>i.id===item.id).name+'”?',action:'Delete '+kind,
       detail:border?'This removes the territory outline and its name from the party’s map. Travel estimates stay the same.':'This removes the lettering from the party’s map.'})){
       await editor.save(map,{[key]:map[key].filter(i=>i.id!==item.id)});
@@ -99,10 +99,10 @@ function bindDelete(editor,map,key,item){
 }
 export function borderForm(editor,map,b){
   const existing=map.borders.some(i=>i.id===b.id);
-  show(existing?'Edit border':'Draw border','<form id="borderForm">'+field('Territory name','territory',b.name,'required maxlength="100"')+
-    '<label>Territory type<select id="borderType"><option value="kingdom">Kingdom</option><option value="city-state">Independent city-state</option></select></label>'+
-    colorField('borderColor','Border color',b.color)+'<p>'+b.points.length+' boundary points</p><div class="btnrow">'+button('drawBorder',b.points.length?'Edit outline':'Draw outline')+
-    submit('Save border',b.points.length>=3)+(existing?button('removeFeature','Delete border'):'')+'</div></form>',()=>editor.open('cartography'));
+  show(existing?'Edit Border':'Draw Border','<form id="borderForm">'+field('Territory Name','territory',b.name,'required maxlength="100"')+
+    '<label>Territory Type<select id="borderType"><option value="kingdom">Kingdom</option><option value="city-state">Independent City-State</option></select></label>'+
+    colorField('borderColor','Border Color',b.color)+'<p>'+b.points.length+' boundary points</p><div class="btnrow">'+button('drawBorder',b.points.length?'Edit Outline':'Draw Outline')+
+    submit('Save Border',b.points.length>=3)+(existing?button('removeFeature','Delete Border'):'')+'</div></form>',()=>editor.open('cartography'));
   bindColorField('borderColor');
   $('borderType').value=b.kind;
   const read=()=>({...b,name:$('territory').value.trim(),kind:$('borderType').value,color:$('borderColor').value});
@@ -112,11 +112,11 @@ export function borderForm(editor,map,b){
 }
 export function labelForm(editor,map,label){
   const existing=map.map_labels.some(i=>i.id===label.id);
-  const names={size:'Font size (at 1,000 px map width)',spacing:'Letter spacing (% of font size)',opacity:'Opacity (%)',curve:'Curvature (−100 to 100)',rotation:'Rotation (degrees)'};
+  const names={size:'Font Size (At 1,000 px Map Width)',spacing:'Letter Spacing (% Of Font Size)',opacity:'Opacity (%)',curve:'Curvature (−100 To 100)',rotation:'Rotation (Degrees)'};
   const controls=Object.entries(limits).map(([key,[min,max]])=>field(names[key],key,key==='spacing'?letterSpacing(label):label[key],'type="number" required step="1" min="'+min+'" max="'+max+'"')).join('');
-  show(existing?'Edit map label':'Add map label','<form id="labelForm">'+field('Label text','labelText',label.name,'required maxlength="100"')+colorField('labelColor','Label color',label.color)+
+  show(existing?'Edit Map Label':'Add Map Label','<form id="labelForm">'+field('Label Text','labelText',label.name,'required maxlength="100"')+colorField('labelColor','Label Color',label.color)+
     '<div class="fieldrow">'+controls+'</div><svg id="labelPreview" role="img" aria-label="Label preview" viewBox="-150 -55 300 110"></svg>'+
-    '<div class="btnrow">'+button('placeLabel',label.point?'Move label':'Place label')+submit('Save label',!!label.point)+(existing?button('removeFeature','Delete label'):'')+'</div></form>',()=>editor.open('cartography'));
+    '<div class="btnrow">'+button('placeLabel',label.point?'Move Label':'Place Label')+submit('Save Label',!!label.point)+(existing?button('removeFeature','Delete Label'):'')+'</div></form>',()=>editor.open('cartography'));
   const read=()=>({...label,name:$('labelText').value.trim(),color:$('labelColor').value,...Object.fromEntries(Object.keys(limits).map(k=>[k,$(k).valueAsNumber]))});
   const preview=()=>{
     const l=read();
@@ -140,12 +140,12 @@ export function labelForm(editor,map,label){
 
 export function roadForm(editor,map,road){
   const existing=map.roads.find(r=>r.id===road.id);
-  const typeHelp=helpInfo('roadTypeHelp','About road types','Highways are solid, roads dashed, and trails dotted. Paths that meet or cross form a junction or crossroads.');
-  show(existing?'Edit road':'Draw road','<form id="roadForm">'+field('Name','roadName',road.name,'required maxlength="100"')+
+  const typeHelp=helpInfo('roadTypeHelp','About Road Types','Highways are solid, roads dashed, and trails dotted. Paths that meet or cross form a junction or crossroads.');
+  show(existing?'Edit Road':'Draw Road','<form id="roadForm">'+field('Name','roadName',road.name,'required maxlength="100"')+
     '<div class="helpLine"><label for="roadKind">Type</label>'+typeHelp+'</div><select id="roadKind">'+Object.entries(roadKinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select>'+
     '<div class="btnrow">'+
-    button('drawRoad',road.points.length?'Edit path':'Draw path')+(road.points.length?button('roadConnection','Connect to location'):'')+submit('Save road',road.points.length>=2)+
-    (existing?button('deleteRoad','Delete road'):'')+'</div></form>',()=>editor.open('cartography'));
+    button('drawRoad',road.points.length?'Edit Path':'Draw Path')+(road.points.length?button('roadConnection','Connect To Location'):'')+submit('Save Road',road.points.length>=2)+
+    (existing?button('deleteRoad','Delete Road'):'')+'</div></form>',()=>editor.open('cartography'));
   $('roadKind').value=road.kind;
   const read=()=>({...road,name:$('roadName').value.trim(),kind:$('roadKind').value});
   const editPath=()=>editor.begin(map,'road',{item:read()});
@@ -157,7 +157,7 @@ export function roadForm(editor,map,road){
     return saveItem(editor,map,'roads',read());
   },'submit');
   if(existing)run('deleteRoad',async()=>{
-    if(await confirmRemoval({title:'Delete '+roadKinds[existing.kind].toLowerCase()+' “'+existing.name+'”?',action:'Delete road',
+    if(await confirmRemoval({title:'Delete '+roadKinds[existing.kind].toLowerCase()+' “'+existing.name+'”?',action:'Delete Road',
       detail:'This removes this path from the party’s map and trip planner. Saved routes keep their paths. Travel estimates use the remaining roads and terrain.'})){
       await editor.save(map,{roads:map.roads.filter(r=>r.id!==road.id)});
     }

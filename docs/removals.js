@@ -33,7 +33,7 @@ export function stageRowRemoval(row,label,control){
   const notice=document.createElement('div'),undo=document.createElement('button');
   notice.className='pendingRemoval';
   undo.type='button';undo.className='btn';undo.textContent='Undo';
-  undo.setAttribute('aria-label','Undo removal of '+label);
+  undo.setAttribute('aria-label','Undo Removal Of '+label);
   notice.append(document.createTextNode(label+' will be removed on save. '),undo);
   row.replaceWith(notice);undo.focus();
   undo.onclick=()=>{notice.replaceWith(row);control.focus()};
@@ -42,7 +42,7 @@ export function stageRowRemoval(row,label,control){
 export function bindImageRemoval(checkbox,upload){
   if(!checkbox)return;
   const undo=document.createElement('button');
-  undo.type='button';undo.className='btn';undo.textContent='Undo image removal';undo.hidden=true;
+  undo.type='button';undo.className='btn';undo.textContent='Undo Image Removal';undo.hidden=true;
   checkbox.closest('label').after(undo);
   checkbox.onchange=()=>{undo.hidden=!checkbox.checked;upload.disabled=checkbox.checked};
   undo.onclick=()=>{checkbox.checked=false;checkbox.onchange();checkbox.focus()};
