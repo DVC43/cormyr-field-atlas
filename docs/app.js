@@ -630,7 +630,7 @@ async function refreshCampaign(){
  if(!$('removalDialog').open&&['atlas','journal','detail'].includes(screen))renderPanel();
  invalidate();
 }
-const api={refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,notify,redraw:()=>invalidate(false),
+const api={refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,locations:()=>mapKey.places,notify,redraw:()=>invalidate(false),
  startCapture(type){if(type==='route')panel.inert=true;else setScreen('atlas');mobilePanel(false);canvas.classList.add('drawing');canvas.focus()},
  endCapture(){panel.inert=false;canvas.classList.remove('drawing');invalidate(false)}
 };
