@@ -37,4 +37,23 @@ assert.equal(estimate([[0,50],[70,50]],{...settings,rivers:[{...river,crossings:
 const lake={...settings,areas:[{...blanket,kind:6}]};
 near(estimate([[0,50],[70,50]],lake).unmatched,70);
 near(estimate([[0,50],[70,50]],lake,{medium:'water',costs:[...landCosts]}).roadMiles,0);
+// A placed icon and a snapped anchor use exactly the same map fractions. Check
+// both travel directions on a non-square map, including a bend at a mid-road stop.
+const atlas={w:1013,h:769}, anchors=[[.2314,.4453],[.5271,.3625],[.8147,.6191]];
+const canvas=([x,y])=>[x*atlas.w,y*atlas.h];
+for(const kind of ['highway','road','trail']){
+  const roads=[{id:'kings-way',kind,points:anchors,bends:{0:[-.01,.038]}}];
+  const network=roadNetwork(roads,atlas),map={...settings,roads};
+  for(const [origin,destination] of [[0,1],[1,0],[1,2],[2,1],[0,2],[2,0]]){
+    const start=canvas(anchors[origin]),end=canvas(anchors[destination]);
+    const path=planTrip(network,start,end);
+    assert.deepEqual(path[0],start);assert.deepEqual(path.at(-1),end);
+    const stats=estimateOnMap(atlas,path,'walk',walker,map);
+    near(stats.distance,stats.roadMiles);assert.deepEqual(stats.offRoadSegments,[]);
+  }
+  const stop=canvas(anchors[2]),away=[stop[0],stop[1]+5];
+  const path=planTrip(network,canvas(anchors[1]),away);
+  const stats=estimateOnMap(atlas,path,'walk',walker,map);
+  near(stats.distance-stats.roadMiles,5);
+}
 console.log('Road routing, disconnected networks, road costs, boats, and crossings verified.');
