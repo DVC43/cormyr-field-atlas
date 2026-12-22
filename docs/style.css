@@ -10,7 +10,7 @@
 .gateCard{background:#faf9ef;padding:clamp(25px,5vw,60px);border:1px solid #c9ccb9;border-radius:5px;width:min(90vw,33rem)}
 .gateCard h1{font:normal clamp(2rem,6vw,3.3rem)/1.12 Georgia,serif;margin:.5rem 0 1rem}
 .gateCard p{line-height:1.55}.gateCard label,:is(#campaignBody,#referenceContent) label{display:grid;gap:.35rem;margin:.55rem 0}
-.gateCard input,.gateCard select,:is(#campaignBody,#referenceContent) input:not([type=checkbox]),#campaignBody select,:is(#campaignBody,#referenceContent) textarea{width:100%;min-height:2.4rem;padding:.45rem .6rem;border:1px solid #a9b3a1;border-radius:4px;background:#fffef9;color:#1b382d;font:inherit}
+.gateCard input,.gateCard select,:is(#campaignBody,#referenceContent) input:not([type=checkbox]),:is(#campaignBody,#referenceContent) select,:is(#campaignBody,#referenceContent) textarea{width:100%;min-height:2.4rem;padding:.45rem .6rem;border:1px solid #a9b3a1;border-radius:4px;background:#fffef9;color:#1b382d;font:inherit}
 :is(#campaignBody,#referenceContent) textarea{min-height:6rem}:is(#campaignBody,#referenceContent) .inlineCheck{display:flex;align-items:center;gap:.6rem}
 #campaignBody .fieldrow{display:grid;grid-template-columns:1fr 1fr;gap:.7rem}
 :is(#campaignBody,#referenceContent) fieldset{border:1px solid #cbd0be;margin:1rem 0;padding:.6rem .9rem}
@@ -71,7 +71,9 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .routeFields label{display:block;margin:0;line-height:1.15}
 .routeFields .atlasTip{width:100cqi}
 .routeFields>div:last-child .atlasTip{inset-inline-start:auto;inset-inline-end:0}
-.editor .routeActions .btn{flex:1 0 auto;gap:4px;padding-inline:4px}
+#routeForm .btnrow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#routeForm .btnrow>.btn{min-width:0;white-space:normal;padding-inline:5px}
+.editor .routeActions .btn{gap:4px}
 .routeActions .ico{width:16px;height:16px}
 .dailyPlan p{margin:5px 0}
 .routeCard{font-size:14px;line-height:1.45}
@@ -95,7 +97,14 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .entryEditor{margin:.4rem 0;border-top:1px solid var(--line)}
 .entryFields{padding:.3rem .2rem .75rem}.entryFields>label{display:block;margin:.5rem 0}
 .entryFields h4,.offerList p{margin:.4rem 0}
-.offerEditors fieldset{min-width:0;margin:.5rem 0;padding:.6rem}
+.entryItem,.offerRow{display:flex;align-items:center;gap:.5rem}
+.entryItem>.savedRow,.offerRow>.savedRow{flex:1;min-width:0}
+#entryBody .offeringGroup h3{color:var(--green)}
+#offerForm .btnrow{flex-wrap:wrap;overflow:visible}
+#offerForm .btnrow>.btn{white-space:normal}
+#offerForm{padding:0}
+#referenceContent #singleEntryForm>.entryEditor{border:0}
+#referenceContent .locationActions{flex-wrap:wrap;overflow:visible}
 .offerList li{padding:.5rem 0;border-bottom:1px solid var(--line)}
 .offerList small{display:block}
 .photoButton{padding:0;cursor:zoom-in;max-width:100%;display:block}
@@ -139,6 +148,7 @@ a,summary,.detailLink,.settingsList button,.artStack [id^="art-"],#aboutBtn span
 #referenceContent .legendActions{flex-wrap:wrap;overflow:visible}
 #referenceContent .symbolLocations li>div{min-width:0}
 
-.legendFilters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin-bottom:12px}
-.legendFilters label{flex:1 1 10rem;margin:0}
-.legendFilters label:first-child{flex-grow:2}
+.legendFilters{display:flex;align-items:start;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+#referenceContent .legendFilters label{flex:1 1 8rem;margin:0}
+#referenceContent .legendFilters :is(select,input){height:2.5rem;min-width:0}
+#referenceContent .legendFilters label:first-child{flex-grow:2}

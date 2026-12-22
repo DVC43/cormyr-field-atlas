@@ -5,7 +5,7 @@ import {imageTypes,uploadImage} from './media.js';
 import {linkedNotes} from './links.js';
 
 export const groups={
-  npcs:{title:'NPCs',one:'NPC',summary:'Role'},
+  npcs:{title:'NPCs',one:'NPC',summary:'Role',list:'Goods & services',categories:['Goods','Service']},
   taverns:{title:'Taverns',one:'tavern',summary:'Keeper',list:'Menu',categories:['Food','Drink','Special']},
   inns:{title:'Inns',one:'inn',summary:'Keeper',list:'Rooms & services',categories:['Room','Meal','Service']},
   merchants:{title:'Merchants',one:'merchant',summary:'Trade',list:'Goods & services',categories:['Goods','Service']}
@@ -29,24 +29,62 @@ export async function entriesFor(place){
 }
 export function entryList(kind,entries){
   if(!entries.length)return '';
-  return '<section><h3>'+groups[kind].title+'</h3>'+entries.map(e=>'<button type="button" class="savedRow" data-entry="'+esc(e.id)+'"><span>'+
-    '<span class="detailLink">'+esc(titleOf(e))+'</span>'+(e.summary?'<small>'+esc(e.summary)+'</small>':'')+'</span>'+(isDM()&&!e.revealed?'<small>DM only</small>':'')+'</button>').join('')+'</section>';
+  return '<section><h3>'+groups[kind].title+'</h3>'+entries.map(e=>'<div class="entryItem"><button type="button" class="savedRow" data-entry="'+esc(e.id)+'"><span>'+
+    '<span class="detailLink">'+esc(titleOf(e))+'</span>'+(e.summary?'<small>'+esc(e.summary)+'</small>':'')+'</span>'+(isDM()&&!e.revealed?'<small>DM only</small>':'')+'</button>'+
+    (isDM()?'<button type="button" class="btn" data-edit-entry="'+esc(e.id)+'" aria-label="Edit '+esc(titleOf(e))+'">Edit</button>':'')+'</div>').join('')+'</section>';
 }
-function offeringEditor(group,o={}){
-  return '<fieldset data-offer><legend>Item or service</legend>'+field('Name','name',o.name)+
-    '<label>Category<select data-field="category"><option value="">Select category</option>'+group.categories.map(c=>'<option '+(c===o.category?'selected':'')+'>'+c+'</option>').join('')+'</select></label>'+
-    '<div class="fieldrow">'+field('Price','price',o.price)+field('Unit','unit',o.unit)+'</div>'+
-    field('Availability','availability',o.availability)+textArea('Description','description',o.description,1500)+button('removeOffer','Remove item')+'</fieldset>';
+const categoryNames={Goods:'Goods',Service:'Services',Food:'Food',Drink:'Drinks',Special:'Specials',Room:'Rooms',Meal:'Meals'};
+const categoryName=c=>Object.hasOwn(categoryNames,c)?categoryNames[c]:c||'Other offerings';
+function offerRow(o){
+  return '<div class="offerRow" data-offer="'+esc(JSON.stringify(o))+'"><button type="button" class="savedRow" data-action="editOffer"><span>'+
+    '<span class="detailLink">'+esc(o.name)+'</span><small>'+esc([categoryName(o.category),o.price,o.unit].filter(Boolean).join(' · '))+'</small></span></button>'+
+    button('removeOffer','Remove')+'</div>';
+}
+function editOffer(group,list,row){
+  const dialog=$('offerDialog'),form=$('offerForm');
+  let target=row,returnFocus=row?.querySelector('[data-action="editOffer"]')||list.nextElementSibling;
+  dialog.onclose=()=>{if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true})};
+  function render(){
+    const o=target?JSON.parse(target.dataset.offer):{};
+    const categories=[...new Set([...group.categories,...(o.category?[o.category]:[])])];
+    $('offerTitle').textContent=target?'Edit item or service':'Add item or service';
+    form.innerHTML=field('Name','name',o.name)+'<label>Category<select data-field="category"><option value="">Select category</option>'+
+      categories.map(c=>'<option value="'+esc(c)+'" '+(c===o.category?'selected':'')+'>'+esc(categoryName(c))+'</option>').join('')+'</select></label>'+
+      '<div class="fieldrow">'+field('Price','price',o.price)+field('Unit','unit',o.unit)+'</div>'+
+      field('Availability','availability',o.availability)+textArea('Description','description',o.description,1500)+
+      '<p class="hint">Save the parent entry or location to publish these changes.</p><div class="btnrow">'+
+      '<button class="btn primary" type="submit">Save</button><button class="btn" type="submit" value="another">Save &amp; add another</button>'+button('cancelOffer','Cancel')+'</div>';
+    const name=form.querySelector('[data-field="name"]');name.required=true;name.focus();
+    form.querySelector('[data-action="cancelOffer"]').onclick=()=>dialog.close();
+  }
+  $('offerClose').onclick=()=>dialog.close();
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const offer=Object.fromEntries([...form.querySelectorAll('[data-field]')].map(el=>[el.dataset.field,el.value.trim()]));
+    const name=form.querySelector('[data-field="name"]');
+    if(!offer.name){name.value='';name.reportValidity();return}
+    if(!target&&list.querySelectorAll('[data-offer]').length>=250){
+      name.setCustomValidity('This entry already has 250 offerings.');name.reportValidity();name.setCustomValidity('');return;
+    }
+    if(target){
+      target.insertAdjacentHTML('afterend',offerRow(offer));
+      returnFocus=target.nextElementSibling.querySelector('[data-action="editOffer"]');target.remove();
+    }else list.insertAdjacentHTML('beforeend',offerRow(offer));
+    if(event.submitter?.value==='another'){target=null;render()}else dialog.close();
+  };
+  render();dialog.showModal();form.querySelector('[data-field="name"]').focus();
+}
+export function entryFields(kind,e){
+  const group=groups[kind];
+  return '<div class="entryFields">'+field('Name','name',e.name,500)+field(group.summary,'summary',e.summary,500)+textArea('Details','details',e.details,15000)+
+    '<label class="inlineCheck"><input type="checkbox" data-reveal '+(e.revealed?'checked':'')+'>Reveal this '+group.one+' to players</label>'+
+    '<label>'+(kind==='npcs'?'Portrait':'Establishment image')+'<input type="file" data-upload accept="'+imageTypes+'"></label>'+
+    (e.portrait_path?'<label class="inlineCheck"><input type="checkbox" data-clear-image>Remove current image</label>':'')+
+    '<h4>'+esc(group.list)+'</h4><div class="offerEditors">'+(e.offerings||[]).map(offerRow).join('')+'</div>'+button('addOffer','Add item or service')+'</div>';
 }
 function entryEditor(kind,e){
-  const group=groups[kind];
   return '<details class="entryEditor" data-id="'+esc(e.id)+'" data-kind="'+kind+'" '+(e.new?'open':'')+'><summary>'+esc(titleOf(e))+'</summary>'+
-    '<div class="entryFields">'+field('Name','name',e.name,500)+field(group.summary,'summary',e.summary,500)+textArea('Details','details',e.details,15000)+
-    '<label class="inlineCheck"><input type="checkbox" data-reveal '+(e.revealed?'checked':'')+'>Reveal this '+group.one+' to players</label>'+
-    '<label>'+ (kind==='npcs'?'Portrait':'Establishment image')+'<input type="file" data-upload accept="'+imageTypes+'"></label>'+
-    (e.portrait_path?'<label class="inlineCheck"><input type="checkbox" data-clear-image>Remove current image</label>':'')+
-    (group.list?'<h4>'+esc(group.list)+'</h4><div class="offerEditors">'+(e.offerings||[]).map(o=>offeringEditor(group,o)).join('')+'</div>'+button('addOffer','Add item or service'):'')+
-    button('removeEntry','Remove '+group.one)+'</div></details>';
+    entryFields(kind,e)+button('removeEntry','Remove '+groups[kind].one)+'</details>';
 }
 export function editEntries(kind,entries){
   return '<section data-edit-group="'+kind+'"><h3>'+groups[kind].title+'</h3><div class="entryEditors">'+entries.map(e=>entryEditor(kind,e)).join('')+'</div>'+
@@ -55,45 +93,41 @@ export function editEntries(kind,entries){
 export function bindEntryEditors(form){
   form.querySelectorAll('[data-clear-image]').forEach(box=>bindImageRemoval(box,box.closest('.entryEditor').querySelector('[data-upload]')));
   form.addEventListener('click',event=>{
-    const control=event.target.closest('[data-action]'),section=control?.closest('[data-edit-group]');
-    if(!section)return;
-    const kind=section.dataset.editGroup,row=control.closest('.entryEditor');
+    const control=event.target.closest('[data-action]');
+    if(!control)return;
+    const row=control.closest('.entryEditor');
     switch(control.dataset.action){
       case 'addEntry': {
-        const list=section.querySelector('.entryEditors');
+        const section=control.closest('[data-edit-group]'),kind=section.dataset.editGroup,list=section.querySelector('.entryEditors');
         list.insertAdjacentHTML('beforeend',entryEditor(kind,{kind,id:crypto.randomUUID(),new:true}));
         list.lastElementChild.querySelector('input').focus();break;
       }
-      case 'addOffer':row.querySelector('.offerEditors').insertAdjacentHTML('beforeend',offeringEditor(groups[kind]));break;
+      case 'addOffer':case 'editOffer':editOffer(groups[row.dataset.kind],row.querySelector('.offerEditors'),control.closest('[data-offer]'));break;
       case 'removeOffer': {
         const offer=control.closest('[data-offer]');
-        stageRowRemoval(offer,offer.querySelector('[data-field="name"]').value.trim()||'Item or service',control);break;
+        stageRowRemoval(offer,JSON.parse(offer.dataset.offer).name,control);break;
       }
       case 'removeEntry':stageRowRemoval(row,row.querySelector('summary').textContent,control);break;
     }
   });
   form.addEventListener('input',event=>{
     if(!event.target.matches('.entryFields > label > [data-field="name"]'))return;
-    const row=event.target.closest('.entryEditor');
-    row.querySelector('summary').textContent=titleOf({kind:row.dataset.kind,name:event.target.value.trim()});
+    const row=event.target.closest('.entryEditor'),summary=row.querySelector('summary');
+    if(summary)summary.textContent=titleOf({kind:row.dataset.kind,name:event.target.value.trim()});
   });
+}
+export async function readEntry(row,prior){
+  const get=key=>row.querySelector('[data-field="'+key+'"]').value.trim();
+  const entry={id:row.dataset.id,name:get('name'),summary:get('summary'),details:get('details'),revealed:row.querySelector('[data-reveal]').checked,
+    offerings:[...row.querySelectorAll('[data-offer]')].map(el=>JSON.parse(el.dataset.offer))};
+  if(!entry.name&&!prior)throw new Error('Enter a name for each new '+groups[row.dataset.kind].one+'.');
+  const clear=row.querySelector('[data-clear-image]')?.checked,file=row.querySelector('[data-upload]').files[0];
+  entry.portrait_path=clear?null:file?await uploadImage(file):prior?.portrait_path??null;
+  return entry;
 }
 export async function readEntries(section,existing){
   const entries=[];
-  for(const row of section.querySelectorAll('.entryEditor')){
-    const get=key=>row.querySelector('[data-field="'+key+'"]').value.trim();
-    const prior=existing.find(e=>e.id===row.dataset.id);
-    const entry={id:row.dataset.id,name:get('name'),summary:get('summary'),details:get('details'),revealed:row.querySelector('[data-reveal]').checked,offerings:[]};
-    if(!entry.name&&!prior)throw new Error('Enter a name for each new '+groups[row.dataset.kind].one+'.');
-    for(const box of row.querySelectorAll('[data-offer]')){
-      const offer=Object.fromEntries([...box.querySelectorAll('[data-field]')].map(input=>[input.dataset.field,input.value.trim()]));
-      if(!offer.name)throw new Error('Enter an item or service name for '+titleOf({...entry,kind:row.dataset.kind})+'.');
-      entry.offerings.push(offer);
-    }
-    const file=row.querySelector('[data-clear-image]')?.checked?null:row.querySelector('[data-upload]').files[0];
-    entry.portrait_path=file?await uploadImage(file):row.querySelector('[data-clear-image]')?.checked?null:prior?.portrait_path??null;
-    entries.push(entry);
-  }
+  for(const row of section.querySelectorAll('.entryEditor'))entries.push(await readEntry(row,existing.find(e=>e.id===row.dataset.id)));
   return entries;
 }
 export function photo(path,label){
@@ -105,13 +139,17 @@ export function loadImages(root){
   }
 }
 function offerings(group,rows){
-  if(!rows?.length||!group.list)return '';
-  const categories=[...new Set(rows.map(o=>o.category||''))];
-  return '<section><h3>'+esc(group.list)+'</h3>'+categories.map(c=>(c?'<h4>'+esc(c)+'</h4>':'')+'<ul class="offerList">'+rows.filter(o=>(o.category||'')===c).map(o=>{
-    const terms=[o.price,o.unit].filter(Boolean).join(' · ');
-    return '<li><strong>'+esc(o.name)+'</strong>'+(terms?' <span>'+esc(terms)+'</span>':'')+(o.availability?'<small>'+esc(o.availability)+'</small>':'')+
-      (o.description?'<p class="noteText">'+esc(o.description)+'</p>':'')+'</li>';
-  }).join('')+'</ul>').join('')+'</section>';
+  if(!rows?.length)return '';
+  const categories=[...new Set([...group.categories,...rows.map(o=>o.category||'')])];
+  return categories.flatMap(c=>{
+    const offers=rows.filter(o=>(o.category||'')===c);
+    if(!offers.length)return [];
+    return '<section class="offeringGroup"><h3>'+esc(categoryName(c))+'</h3><ul class="offerList">'+offers.map(o=>{
+      const terms=[o.price,o.unit].filter(Boolean).join(' · ');
+      return '<li><strong>'+esc(o.name)+'</strong>'+(terms?' <span>'+esc(terms)+'</span>':'')+(o.availability?'<small>'+esc(o.availability)+'</small>':'')+
+        (o.description?'<p class="noteText">'+esc(o.description)+'</p>':'')+'</li>';
+    }).join('')+'</ul></section>';
+  }).join('');
 }
 export class EntryDetails {
   constructor(){
