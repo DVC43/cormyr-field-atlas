@@ -252,7 +252,7 @@ export class MapControls {
     const placeOptions=places.map(place=>'<option value="'+esc(place.id)+'">'+esc(place.name)+(place.revealed?'':' · DM only')+'</option>').join('');
     show('Connect to location','<form id="roadConnectionForm"><label>Road point<select id="connectionPoint" required><option value="">Choose a point</option>'+pointOptions+'</select></label>'+
       '<label>Map location<select id="connectionLocation" required><option value="">Choose a placed icon</option>'+placeOptions+'</select></label>'+
-      (places.length?'':'<p class="hint">Place a Map Key icon on the map first.</p>')+
+      (places.length?'':'<p class="hint">Place a Map Legend icon on the map first.</p>')+
       '<div class="btnrow"><button class="btn primary" type="submit" '+(places.length?'':'disabled')+'>Snap to center</button>'+button('cancelConnection','Cancel')+'</div></form>');
     if(capture.pointIndex!=null)$('connectionPoint').value=String(capture.pointIndex);
     run('cancelConnection',closeSettings);
