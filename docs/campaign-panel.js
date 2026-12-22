@@ -80,12 +80,13 @@ export function setupCampaignNav(api){
   if(campaign.role!=='dm')return;
   $('dmTools').hidden=!isDM();
   const preview=$('previewMode');
-  preview.textContent=campaign.preview?'Return To DM View':'Preview As Player';
+  preview.textContent=campaign.preview?'Return To DM View':'Player Preview';
   preview.onclick=()=>{
     sessionStorage.setItem('atlas-preview',campaign.preview?'':'1');location.reload();
   };
   if(!isDM())return;
-  const actions={artSettings:()=>artList(api),partySettings:()=>party(api),travelSettings:()=>travelList(api),
+  $('legendToolHelp').innerHTML=helpInfo('legendHelp','About The Map Legend','Use the map legend to create reusable icons. After placement they can be edited and moved.');
+  const actions={dmLegend:api.openLegend,artSettings:()=>artList(api),partySettings:()=>party(api),travelSettings:()=>travelList(api),
     mapSetup:()=>api.mapSetup('map'),terrainSetup:()=>api.mapSetup('terrain'),cartographySetup:()=>api.mapSetup('cartography')};
   for(const [id,open] of Object.entries(actions)){
     $(id).onclick=async()=>{
@@ -139,7 +140,8 @@ function artList(api){
       (i>0?btn('lower-'+i,'Move Down'):'')+(i+1<layers.length?btn('raise-'+i,'Move Up'):'')+'</div></li>';
   }).reverse().join('');
   const info=helpInfo('mapLayersHelp','About Map Layers','The lowest visible layer is treated as the base map. Transparent areas of layers added above the base will show the map artwork underneath.');
-  show('Map Layers',btn('addArt','Add Artwork')+'<ul class="artStack">'+list+'</ul>',closeSettings,info);
+  show('Map Layers','<h3>Visible On My Map</h3><div class="layerList" id="dmLayerList"></div><h3>Manage Artwork</h3>'+btn('addArt','Add Artwork')+'<ul class="artStack">'+list+'</ul>',closeSettings,info);
+  api.renderLayerSwitches($('dmLayerList'));
   run('addArt',()=>artEdit(null,api));
   async function move(index,delta){
     const expected=layers.map(a=>a.id),ordered=expected.slice();

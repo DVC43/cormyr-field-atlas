@@ -37,9 +37,8 @@
 #referenceContent .savedRow{width:100%}
 #keyStatus:empty{display:none}
 
-.legendHelpLine>.btn{flex:1;min-width:0}
-#layerList .layerRow{min-height:44px;overflow-wrap:anywhere}
-#layerList .switch{flex-shrink:0}
+.layerList .layerRow{min-height:44px;overflow-wrap:anywhere}
+.layerList .switch{flex-shrink:0}
 .atlasColorField{display:grid;justify-items:start;gap:5px;margin-bottom:13px;font-size:13px;font-weight:650}
 .colorChip{display:inline-block;width:1.4rem;height:1.4rem;border-radius:4px;border:1px solid #0004}
 #colorDialog{width:min(23rem,94vw)}
@@ -152,7 +151,16 @@ dialog .btnrow>.btn{flex:0 0 auto;white-space:nowrap}
 
 .campaignToolsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
 .campaignToolsGrid .btn{padding:.45rem;font-size:13px}
-#previewMode{margin-top:.45rem;width:100%}
+#dmTools{display:contents}
+#dmTools[hidden]+#previewMode{grid-column:1/-1}
+.legendTool{position:relative;gap:2px}
+.legendTool>button{font:inherit;color:inherit;padding:0}
+.legendTool>button::after{content:"";position:absolute;inset:0;border-radius:5px}
+.legendTool>button:focus-visible{outline:0}
+.legendTool>button:focus-visible::after{outline:3px solid #c48b35;outline-offset:2px}
+#legendToolHelp{display:flex}
+.legendTool .atlasHelp button{position:relative}
+.legendTool .atlasTip{top:calc(100% + 2px);width:calc(200% + .45rem)}
 #markerTooltip{position:absolute;pointer-events:none;max-width:min(18rem,calc(100% - 8px));padding:5px 9px;background:#243d32;color:#fff9e9;border-radius:4px;box-shadow:0 2px 6px #172a2540;font-size:13px;line-height:1.3;overflow-wrap:anywhere}
 
 #removalDialog{overflow-wrap:anywhere}

@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
 <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=3adfb6ccf40c">
+<link rel="stylesheet" href="./style.css?v=d0f22cd822a2">
 </head>
 <body>
 <header class="mast">
@@ -26,15 +26,18 @@
   <aside id="sidebar" aria-label="Atlas tools"><div id="panel"></div>
     <nav id="campaignNav" class="section" aria-labelledby="campaignNavTitle" hidden>
       <h3 id="campaignNavTitle">DM Tools</h3>
-      <div class="campaignToolsGrid" id="dmTools">
-        <button type="button" class="btn" id="artSettings">Map Layers</button>
-        <button type="button" class="btn" id="partySettings">Manage Players</button>
-        <button type="button" class="btn" id="mapSetup">Map Setup</button>
-        <button type="button" class="btn" id="terrainSetup">Terrain Setup</button>
-        <button type="button" class="btn" id="travelSettings">Travel Settings</button>
-        <button type="button" class="btn" id="cartographySetup">Cartography</button>
+      <div class="campaignToolsGrid">
+        <div id="dmTools">
+          <div class="btn legendTool"><button type="button" id="dmLegend" aria-haspopup="dialog">Map Legend</button><span id="legendToolHelp"></span></div>
+          <button type="button" class="btn" id="artSettings">Map Layers</button>
+          <button type="button" class="btn" id="partySettings">Manage Players</button>
+          <button type="button" class="btn" id="terrainSetup">Terrain Setup</button>
+          <button type="button" class="btn" id="travelSettings">Travel Settings</button>
+          <button type="button" class="btn" id="cartographySetup">Cartography</button>
+          <button type="button" class="btn" id="mapSetup">Map Setup</button>
+        </div>
+        <button type="button" class="btn" id="previewMode">Player Preview</button>
       </div>
-      <button type="button" class="btn" id="previewMode">Preview As Player</button>
     </nav>
   </aside>
   <section id="viewport" aria-label="Interactive topographical map of Cormyr">
@@ -54,7 +57,7 @@
 </main>
 <dialog id="layerDialog" aria-labelledby="layerTitle">
   <div class="dialogHead"><h2 id="layerTitle">Map Layers</h2><button type="button" class="iconbutton" id="closeLayers" aria-label="Close Map Layers">✕</button></div>
-  <div id="layerList"></div>
+  <div id="layerList" class="layerList"></div>
 </dialog>
 <dialog id="notesDialog" aria-labelledby="aboutTitle">
   <div class="dialogHead"><h2 id="aboutTitle">About</h2><button id="closeNotes" aria-label="Close About" class="iconbutton"><i data-icon="x"></i></button></div>
@@ -105,7 +108,7 @@
 <dialog id="campaignDialog" aria-labelledby="campaignTitle"><div class="dialogHead"><div><button class="backbtn" id="campaignBack" hidden type="button">← Back</button><div class="helpLine campaignHeading"><h2 id="campaignTitle">Campaign</h2><span id="campaignTitleHelp" hidden></span></div></div><button class="iconbutton" id="closeCampaign" aria-label="Close Campaign Settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
-{"imports":{"./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=6710542dfba6","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=8bcc16c9e6ea","./campaign.js":"./campaign.js?v=6f37fb1ba6fb","./campaign-panel.js":"./campaign-panel.js?v=b1048b7b6d12","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=bc6188a32e9b","./roads.js":"./roads.js?v=73dd11c9bba5"}}
+{"imports":{"./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=6710542dfba6","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=8bcc16c9e6ea","./campaign.js":"./campaign.js?v=6f37fb1ba6fb","./campaign-panel.js":"./campaign-panel.js?v=7cd593c06499","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=bc6188a32e9b","./roads.js":"./roads.js?v=73dd11c9bba5"}}
 </script>
-<script type="module" src="./app.js?v=b7a0554d852f"></script>
+<script type="module" src="./app.js?v=6cf6b79f4160"></script>
 </body></html>
