@@ -20,8 +20,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const canvas=$('vectors'),vp=$('viewport'),panel=$('panel'),overlay=canvas.getContext('2d');
 let catalog;
 const artCache = new Map();
-const layerDialog=$('layerDialog'),layerList=$('layerList');
-function renderLayerSwitches(){
+const layerDialog=$('layerDialog');
+function renderLayerSwitches(layerList){
  const layers=[...view.overlays];
  if(campaign.mapSettings?.borders?.length)layers.push({id:'borders',name:'Borders'});
  if(campaign.mapSettings?.roads?.length)layers.push({id:'roads',name:'Highways, Roads, And Trails'});
@@ -32,17 +32,18 @@ function renderLayerSwitches(){
    ic('map')+esc(name)+'<span class="switch" aria-hidden="true"></span></button>').join(''):'<p class="hint">No map layers are available.</p>';
  if(focusId){
    const target=Array.from(layerList.children).find(row=>row.dataset.layer===focusId);
-   (target||$('closeLayers')).focus({preventScroll:true});
+   (target||layerList.closest('dialog').querySelector('.dialogHead .iconbutton')).focus({preventScroll:true});
  }
+ layerList.onclick=toggleLayer;
 }
-layerList.addEventListener('click',e=>{
+function toggleLayer(e){
  const row=e.target.closest('[data-layer]');
  if(!row)return;
  const id=row.dataset.layer;
  view.layers[id]=!view.layers[id];
  row.setAttribute('aria-checked',String(view.layers[id]));
  applyMap();view.compose();invalidate();
-});
+}
 $('closeLayers').onclick=()=>layerDialog.close();
 layerDialog.addEventListener('close',()=>panel.querySelector('[data-act="mapLayers"]')?.focus({preventScroll:true}));
 let removedRoutePoints=[],displayedEstimate=null;
@@ -99,7 +100,7 @@ async function saveItem(type,item,remove=false){
 }
 function setScreen(next){workspace=screen=next;action=null;hover=null;draft=null;selected=null;renderPanel();invalidate(false)}
 function iconBtn(id,icon,label,css=''){return '<button type="button" class="btn '+css+'" data-act="'+id+'">'+ic(icon)+esc(label)+'</button>'}
-function toolBtn(id,icon,label,primary=false){return '<button class="btn '+(primary?'primary':'')+'" data-act="'+id+'">'+ic(icon)+esc(label)+'<span class="chev">'+ic('chevron')+'</span></button>'}
+function toolBtn(id,icon,label){return '<button type="button" class="btn primary" data-act="'+id+'">'+ic(icon)+esc(label)+'<span class="chev">'+ic('chevron')+'</span></button>'}
 const mobileClose='<button class="iconbutton mobileClose" aria-label="Close Atlas Tools" data-act="hide">'+ic('x')+'</button>';
 const traceHelp='Trace a route by clicking on the map to set points. Press ESC when done tracing the route. You can name and save a traced route for use later.';
 const paceHelp='After 8 hours of travel you can continue traveling by adding extra hours (forced march).';
@@ -152,15 +153,10 @@ function renderPanel(){
  }
  $('campaignNav').hidden=screen!=='atlas'||campaign.role!=='dm';
  if(screen==='atlas'){
-  const dm=isDM();
-  const legend=toolBtn('mapLegend','book','Map Legend');
-  const layers=toolBtn('mapLayers','layers','Map Layers');
+  const mapButtons=isDM()?'':toolBtn('mapLegend','book','Map Legend')+toolBtn('mapLayers','layers','Map Layers');
   const tools=campaign.preview?'<p class="hint">Previewing the map available to a player.</p>':
-    toolBtn('newRoute','route','Trace A Route',true)+toolBtn('newMarker','pin','Add A Marker')+toolBtn('newNote','book','Add A Note');
-  panel.innerHTML=regionHead()+'<section class="section campaignTools"><h3>Quick Tools</h3><div class="toolBtns">'+
-    (dm?'':legend+layers)+tools+'</div></section>';
-  if(dm)panel.insertAdjacentHTML('beforeend','<section class="section toolBtns" aria-label="Map Legend and layers"><div class="helpLine legendHelpLine">'+
-    legend+helpInfo('legendHelp','About The Map Legend','Use the map legend to create reusable icons. After placement they can be edited and moved.')+'</div>'+layers+'</section>');
+    toolBtn('newRoute','route','Trace A Route')+toolBtn('newMarker','pin','Add A Marker')+toolBtn('newNote','book','Add A Note');
+  panel.innerHTML=regionHead()+'<section class="section campaignTools"><h3>Quick Tools</h3><div class="toolBtns">'+mapButtons+tools+'</div></section>';
  }
  else if(collections[screen])panel.innerHTML=collectionPanel(screen);
  else if(screen==='note'){
@@ -499,7 +495,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[da
    return;
  }
  if(mapControls.capture)mapControls.interrupted();
- if(act==='mapLayers'){renderLayerSwitches();layerDialog.showModal();return}
+ if(act==='mapLayers'){renderLayerSwitches($('layerList'));layerDialog.showModal();return}
  if (act==='mapLegend') {mapKey.list();return}
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
  switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':setScreen(screen===workspace?'atlas':workspace);break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'planTrip':openTripPlanner();break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);invalidate(false);break;
@@ -765,11 +761,12 @@ async function refreshCampaign(){
  if(epoch!==readEpoch)return;
  view.compose();
  if(screen==='route')updateStats();
- if(layerDialog.open)renderLayerSwitches();
+ const layerList=document.querySelector('dialog[open] .layerList');
+ if(layerList)renderLayerSwitches(layerList);
  if(!$('removalDialog').open&&(screen==='atlas'||collections[screen]||screen==='detail'))renderPanel();
  invalidate();
 }
-const api={refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,locations:()=>mapKey.places,notify,redraw:()=>invalidate(false),
+const api={renderLayerSwitches,openLegend:()=>mapKey.list(),refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,locations:()=>mapKey.places,notify,redraw:()=>invalidate(false),
  startCapture(type){if(type==='route')panel.inert=true;else setScreen('atlas');mobilePanel(false);canvas.classList.add('drawing');canvas.focus()},
  endCapture(){panel.inert=false;canvas.classList.remove('drawing');invalidate(false)}
 };
