@@ -55,3 +55,11 @@ The self-hosted campaign database already contains the atlas schema and the orig
 ## Credits
 
 Select the gold-bordered Purple Dragon crest supplied for this campaign to open the full-size image. Use the close button or Escape to return to the atlas. The illustrated base map credits Adam Whitehead (2022). Forgotten Realms is a Wizards of the Coast setting. The map lettering uses Cormorant Garamond under the SIL Open Font License (see docs/assets/Cormorant-Garamond-LICENSE.txt). The viewer includes Supabase JS 2.120.0 and its accompanying license in `docs/vendor/`. Original map artwork, indexes, and campaign data are held privately.
+
+### Roads and planned trips
+
+Install the Road Network update on the NAS before using the road editor. In **Cartography → Road network**, draw a named highway, road, or trail using the path editor. The party sees solid purple highways, dashed roads, and dotted trails beneath the map icons. Paths that meet or cross form a junction. The Map Layers switch controls display independently of travel calculations.
+
+For land travel, open **Trace a route → Plan trip**, choose two accessible locations or journal markers, and select **Build trip**. An existing draft can append a trip from its last point. The planner joins the nearest paths, prefers the least off-road distance, and uses the shorter road itinerary to break ties. Disconnected networks can be joined at road ends. With no usable road, the planner suggests a direct overland leg. Use **Edit path** to adjust any stretch before saving.
+
+**Journey estimate** separates road and off-road mileage when roads are mapped. Hand-traced and planned routes use 1× land travel cost along a road. Off-road stretches use the travel mode’s terrain costs. Marked river crossings retain their delays and unmarked crossings require a DM ruling. Saved paths remain editable and recalculate against the current roads, terrain, and crossings. Boat travel uses its existing water rules.
