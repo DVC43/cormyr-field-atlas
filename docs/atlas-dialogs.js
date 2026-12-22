@@ -100,7 +100,7 @@ byId('colorForm').onsubmit=e=>{
   const color=selectedHex();
   if(color)colorDialog.close(color);
 };
-// All three editors share the button, palette, hex validation, and commit/cancel flow.
+// The palette commits a choice to the current draft only after Save color.
 export function colorField(id,title,value){
   const color=markerColor(value);
   return '<div class="atlasColorField"><span>'+title+'</span><button class="btn" type="button" id="'+id+'" value="'+color+

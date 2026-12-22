@@ -13,7 +13,7 @@ import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
 import {showLogin} from './players.js';
-import {markerColor,db,configured,campaign,assetURL,fileBlob,isDM,change,loadRecords,currentMember,journalData} from './campaign.js';
+import {markerColor,routeColor,db,configured,campaign,assetURL,fileBlob,isDM,change,loadRecords,currentMember,journalData} from './campaign.js';
 import {setupCampaignNav,seedInput,signOut,show,run} from './campaign-panel.js';
 const $=id=>document.getElementById(id),ic=window.atlasIcon;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -157,7 +157,7 @@ function renderPanel(){
  else if(screen==='route'){
    panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','','Atlas',helpInfo('traceHelp','How to trace a route',traceHelp))+
      '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+
-     routeFields(draft)+'<div class="btnrow routeActions">'+iconBtn('traceMap','route','Add points')+
+     colorField('routeColor','Route color',draft.color)+routeFields(draft)+'<div class="btnrow routeActions">'+iconBtn('traceMap','route','Add points')+
      '<button type="button" class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>'+(draft.points.length>=2?iconBtn('editPath','route','Edit path'):'')+'</div>'+
      (removedRoutePoints.length?'<div class="pendingRemoval">Route point removed. '+iconBtn('restorePoint','undo','Restore point')+'</div>':'')+
      (!waterRoute(draft)&&Array.isArray(campaign.mapSettings?.roads)?'<div class="btnrow">'+iconBtn('planTrip','route','Plan trip')+'</div>':'')+
@@ -182,7 +182,7 @@ function renderPanel(){
   if(locate)panel.querySelector('[data-act="locate"]').disabled=hiddenJournalIds.has(item.id);
  }
  bindHelpTips();
- if(screen==='marker')bindColorField('markerColor',color=>{draft.color=color;invalidate(false)});
+ if(screen==='marker'||screen==='route')bindColorField(screen+'Color',color=>{draft.color=color;invalidate(false)});
  panel.querySelectorAll('form button[data-act]').forEach(b=>b.type='button');updatePrompt();
 }
 let followStart=null,riverId='';
@@ -202,7 +202,7 @@ function tripStops(){
 function landMode(){return campaign.modes.find(mode=>mode.medium==='land')}
 function newRoute(mode){
  const plan=journey(mode);
- return {name:'',mode:mode.id,pace:rates(plan).hour,journey:plan,points:[]};
+ return {name:'',color:routeColor(),mode:mode.id,pace:rates(plan).hour,journey:plan,points:[]};
 }
 function openTripPlanner(originId=null){
  if(originId){
@@ -323,7 +323,7 @@ function estimate(route){
 function editRoutePath(){
  syncDraft();action=null;hover=null;updatePrompt();
  const shape=transformShape(draft,p=>toCanvasFraction(p,world));
- mapControls.begin(campaign.mapSettings,'route',{shape,done(result){
+ mapControls.begin(campaign.mapSettings,'route',{shape,color:draft.color,done(result){
    if(result){
      const edited=transformShape(result,p=>fromCanvasFraction(p,world));
      removedRoutePoints=[];draft.points=edited.points;draft.bends=edited.bends;
@@ -435,7 +435,9 @@ function start(type,item=null){
  if(item)draft=structuredClone(item);
  else if(type==='route')draft=newRoute(campaign.modes[0]);
  else draft={name:'',note:'',url:'',point:null};
- action=type==='note'?null:type==='route'?'route':draft.point?null:'place';
+ action=null;
+ if(type==='route'&&!item)action='route';
+ if(type==='marker'&&!draft.point)action='place';
  renderPanel();invalidate(false);if(action&&isMobile())mobilePanel(false);
 }
 panel.addEventListener('toggle',e=>{const section=e.target.dataset?.section;if(section&&e.target.isConnected){if(e.target.open)openSections.add(section);else openSections.delete(section)}},true);
@@ -471,7 +473,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button');if
  if (btn.dataset.layer) {const k=btn.dataset.layer;view.layers[k]=!view.layers[k];refreshLayers();return}
  if (act==='mapLegend') {mapKey.list();return}
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
- switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'planTrip':openTripPlanner();break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);break;
+ switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':if(screen==='detail'||draft?.id)setScreen('journal');else setScreen('atlas');break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'planTrip':openTripPlanner();break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);invalidate(false);break;
  case 'planFromMarker':if(selected?.type==='markers'&&it)openTripPlanner('marker-'+it.id);break;
  case 'copyTravel':await copyTravelSummary(screen==='route'?draft:it);break;
  case 'editPath':editRoutePath();break;
@@ -534,10 +536,27 @@ function drawOverlay(){decorations.draw(view,campaign.mapSettings,mapControls.ca
      const [width,dash]=styles[road.kind];drawPath(points,roadInk,width,dash);
    }
  }
- for(const r of journal.routes){if(hiddenJournalIds.has(r.id)||(screen==='route'&&r.id===draft.id))continue;const sel=selected?.id===r.id;c.globalAlpha=sel?1:.8;const points=sampledPath(r,false,world);drawPath(points,'#faf3d5',sel?5:3.8);drawPath(points,sel?'#aa4e2b':'#81523b',sel?2.6:1.9,[6,3])}c.globalAlpha=1;
- if(screen==='route'&&mapControls.capture?.type!=='route'){const points=sampledPath(draft,false,world);drawPath(points,'#fff2c5',5);drawPath(points,'#a84c28',2.8);
-   for(const stretch of offRoadPreview){drawPath(stretch,'#fff2c5',3.5);drawPath(stretch,'#a84c28',2.8,[5,4])}
-   if(hover&&draft.points.length&&action==='route')drawPath([draft.points.at(-1),hover],'#824a35',1.5,[4,4]);for(const p of draft.points){const [x,y]=view.project(...p);c.beginPath();c.arc(x,y,4,0,2*Math.PI);c.fillStyle='#ac5734';c.fill();c.strokeStyle='#fff9df';c.lineWidth=1.6;c.stroke()}}
+ for(const route of journal.routes){
+   if(hiddenJournalIds.has(route.id)||(screen==='route'&&route.id===draft.id))continue;
+   const selectedRoute=selected?.id===route.id,points=sampledPath(route,false,world);
+   c.globalAlpha=selectedRoute?1:.8;
+   drawPath(points,'#faf3d5',selectedRoute?5:3.8);
+   drawPath(points,route.color,selectedRoute?2.6:1.9);
+ }
+ c.globalAlpha=1;
+ if(screen==='route'&&mapControls.capture?.type!=='route'){
+   const points=sampledPath(draft,false,world);
+   drawPath(points,'#fff2c5',5);drawPath(points,draft.color,2.8);
+   for(const stretch of offRoadPreview){drawPath(stretch,'#fff2c5',3.5);drawPath(stretch,draft.color,2.8,[5,4])}
+   if(action==='route'){
+     if(hover&&draft.points.length)drawPath([draft.points.at(-1),hover],draft.color,1.5,[4,4]);
+     for(const p of draft.points){
+       const [x,y]=view.project(...p);
+       c.beginPath();c.arc(x,y,4,0,2*Math.PI);c.fillStyle=draft.color;c.fill();
+       c.strokeStyle='#fff9df';c.lineWidth=1.6;c.stroke();
+     }
+   }
+ }
  for(const m of journal.markers){
    if(hiddenJournalIds.has(m.id)||(screen==='marker'&&draft.id===m.id))continue;
    pin(m.point,selected?.id===m.id,m.color);
@@ -580,7 +599,11 @@ function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidat
  if(mapKey.openAt(sx,sy,view))return;
  const marker=journalMarkerAt(sx,sy);if(marker){detail('markers',marker.id);mobilePanel(true)}
 }
-$('mapPrompt').onclick=()=>{if(isMobile()&&screen==='route')mobilePanel(true)};
+function reviewRoute(){
+ action=null;hover=null;followStart=null;updatePrompt();mobilePanel(true);
+ $('itemName')?.focus({preventScroll:true});invalidate(false);
+}
+$('mapPrompt').onclick=()=>{if(isMobile()&&screen==='route'&&action==='route')reviewRoute()};
 $('plus').onclick=()=>{view?.zoom(1.35);invalidate()};$('minus').onclick=()=>{view?.zoom(1/1.35);invalidate()};$('fit').onclick=()=>{if(view){view.home();invalidate()}};
 const contacts=new Map();let primary=null,gestureUsed=false;
 function pos(e){const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
@@ -624,8 +647,7 @@ document.addEventListener('keydown',e=>{
  }
  if(e.key!=='Escape'||screen!=='route'||document.querySelector('dialog[open]'))return;
  if(action!=='route'&&action!=='follow')return;
- followStart=null;e.preventDefault();e.stopPropagation();action=null;hover=null;updatePrompt();mobilePanel(true);
- $('itemName')?.focus({preventScroll:true});invalidate(false);
+ e.preventDefault();e.stopPropagation();reviewRoute();
 },true);
 canvas.addEventListener('keydown',e=>{if(!view)return;const pan={ArrowUp:[0,48],ArrowDown:[0,-48],ArrowLeft:[48,0],ArrowRight:[-48,0]};if(pan[e.key])view.pan(...pan[e.key]);else if(e.key==='+'||e.key==='=')view.zoom(1.3);else if(e.key==='-')view.zoom(1/1.3);else if(e.key==='Enter')activate(view.w/2,view.h/2);else if(e.key==='Escape'){if(mapControls.capture){mapControls.cancel();return}if(action){const placing=action==='keyPlace';action=null;updatePrompt();if(placing)mapKey.list();else mobilePanel(true)}}else return;e.preventDefault();invalidate()});
 const syncAbout=setupAbout();
