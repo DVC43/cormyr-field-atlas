@@ -6,7 +6,7 @@ An interactive campaign map of Cormyr circa 1353 DR. The viewer runs on GitHub P
 
 On the sign-in screen, choose a name under **Select User** and use **Enter Atlas**. Select **Dungeon Master** to use the DM password. A new player may set a password or enter by name. Returning name-only players can enter immediately. Anyone with the atlas URL can act as a name-only player. Protected accounts use their current password. Older players registered with an email address can select their assigned **Player** label. If the directory is unavailable, **Retry user list** reloads it.
 
-DM campaign controls are in the left sidebar, in a two-column grid under **Campaign**. Use **Preview as player** to check the party view and **Return to DM view** to resume editing. Both roles use **Sign out** in the header and confirm before leaving.
+On the **Atlas** tab, the **DM Tools** grid starts with **Map Legend** and **Map Layers**. In **Map Layers**, use **Visible On My Map** to toggle your own display and **Manage Artwork** to edit the campaign layers. The bottom row contains **Map Setup** and **Player Preview**. Use **Return To DM View** to leave preview. Both roles use **Sign Out** in the header and confirm before leaving.
 
 When deleting a saved item or clearing map settings, review the item name and the affected records in the atlas confirmation dialog. **Cancel** has keyboard focus when the dialog opens. **Escape** also returns to the editor. A crossing, NPC, establishment, offering, or image marked for removal can be restored with **Undo** before you save its parent entry.
 
