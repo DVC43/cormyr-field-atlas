@@ -8,7 +8,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {referenceURL, linkedNotes} from './links.js';
-import {MapKey} from './map-key.js?v=be4d048086d7';
+import {MapKey} from './map-key.js?v=975d009c7762';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -158,9 +158,9 @@ function renderPanel(){
    panel.innerHTML=editHead(draft.id?'Edit route':'Trace a route','','Atlas',helpInfo('traceHelp','How to trace a route',traceHelp))+
      '<form class="editor" id="routeForm"><label>Route name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+
      colorField('routeColor','Route color',draft.color)+routeFields(draft)+'<div class="btnrow routeActions">'+iconBtn('traceMap','route','Add points')+
-     '<button type="button" class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>'+(draft.points.length>=2?iconBtn('editPath','route','Edit path'):'')+'</div>'+
+     '<button type="button" class="btn" data-act="undo" '+(!draft.points.length?'disabled':'')+'>'+ic('undo')+'Undo point</button>'+(draft.points.length>=2?iconBtn('editPath','route','Edit path'):'')+
+     (!waterRoute(draft)&&Array.isArray(campaign.mapSettings?.roads)?iconBtn('planTrip','route','Plan trip'):'')+'</div>'+
      (removedRoutePoints.length?'<div class="pendingRemoval">Route point removed. '+iconBtn('restorePoint','undo','Restore point')+'</div>':'')+
-     (!waterRoute(draft)&&Array.isArray(campaign.mapSettings?.roads)?'<div class="btnrow">'+iconBtn('planTrip','route','Plan trip')+'</div>':'')+
      boatControls(draft)+'<div id="routeStats"></div><div class="btnrow"><button id="saveRoute" class="btn primary" type="submit" '+(draft.points.length<2?'disabled':'')+'>'+
      ic('save')+'Save route</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
    updateStats();

@@ -1,5 +1,5 @@
 import {confirmRemoval,bindImageRemoval} from './removals.js';
-import {groups,entriesFor,entryList,editEntries,bindEntryEditors,readEntries,photo,loadImages,EntryDetails} from './place-entries.js?v=64084ea3e6ea';
+import {groups,entriesFor,entryList,editEntries,entryFields,readEntry,bindEntryEditors,readEntries,photo,loadImages,EntryDetails} from './place-entries.js?v=dbf94bb89824';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc} from './campaign-panel.js';
@@ -119,12 +119,11 @@ export class MapKey {
     for(const [i,k] of this.types.entries()){
       const places=locationsByType.get(k.id)||[];
       if(filtered&&!places.length)continue;
-      const actions=editing?'<div class="btnrow legendActions">'+button('editType-'+i,'Edit key entry')+button('placeType-'+i,'Place on map')+
-        '<button type="button" class="btn" id="locateType-'+i+'" '+(places.length?'':'disabled')+' aria-label="Locate '+esc(k.label)+' on map">Locate</button></div>':'';
+      const actions=editing?'<div class="btnrow legendActions">'+button('editType-'+i,'Edit key entry')+button('placeType-'+i,'Place on map')+'</div>':'';
       const rows=places.map(p=>'<li><div><button class="backbtn detailLink" type="button" data-place="'+esc(p.id)+'">'+esc(p.name)+'</button>'+
         (editing?'<small class="legendVisibility">'+(p.revealed?'Revealed':'DM only')+'</small>':'')+'</div>'+
         '<button class="btn" type="button" data-locate="'+esc(p.id)+'" aria-label="Show '+esc(p.name)+' on map">Show on map</button></li>');
-      const locations=places.length?'<details id="locations-'+i+'" class="symbolLocations" data-symbol="'+esc(k.id)+'" '+
+      const locations=places.length?'<details class="symbolLocations" data-symbol="'+esc(k.id)+'" '+
         (filtered?'open data-filtered':this.expanded.has(k.id)?'open':'')+'><summary>View locations ('+places.length+')</summary><ul>'+rows.join('')+'</ul></details>':'<p class="hint">No placed locations yet.</p>';
       body+='<section class="keyItem">'+image(k.icon_path,'','keyIcon')+'<div><h3>'+esc(k.label)+'</h3>'+
         (k.details?prose(k.details):'')+actions+locations+'</div></section>';
@@ -145,12 +144,7 @@ export class MapKey {
       if(filtered&&!locationsByType.has(k.id))return;
       listen('editType-'+i,()=>this.editType(k));
       listen('placeType-'+i,()=>this.choose((x,y)=>this.editPlace(k,{x,y})));
-      const places=locationsByType.get(k.id)||[];
-      if(places.length)listen('locateType-'+i,()=>{
-        if(places.length===1){this.locate(places[0]);return}
-        const list=$('locations-'+i);
-        list.open=true;list.querySelector('[data-locate]').focus();
-      });
+
     });
   }
   locate(place){
@@ -238,7 +232,7 @@ export class MapKey {
     const section=kind=>sections.find(s=>s.kind===kind);
     const link=referenceURL(place.reference);
     let body='<div class="keyItem">'+image(k.icon_path,'','keyIcon')+'<p>'+esc(k.label)+(isDM()?' · '+(place.revealed?'Revealed':'DM only'):'')+'</p></div>'+
-      '<div class="btnrow">'+button('locatePlace','Show on map')+(!campaign.preview?button('planFromPlace','Plan trip from here'):'')+(isDM()?button('editPlace','Edit location')+button('movePlace','Move location')+button('deletePlace','Delete location'):'')+'</div>'+
+      '<div class="btnrow locationActions">'+button('locatePlace','Show on map')+(!campaign.preview?button('planFromPlace','Plan trip from here'):'')+(isDM()?button('editPlace','Edit')+button('movePlace','Move')+button('deletePlace','Delete'):'')+'</div>'+
       prose(place.pc_details)+(link?'<p><a target="_blank" rel="noopener noreferrer" href="'+esc(link)+'">Open reference link</a></p>':'')+
       (isDM()&&secret?.dm_details?'<h3>DM only</h3>'+prose(secret.dm_details):'');
     const enabled=place.enabled_fields??k.enabled;
@@ -264,6 +258,9 @@ export class MapKey {
     listen('locatePlace',()=>this.locate(place));
     if($('planFromPlace'))listen('planFromPlace',()=>this.api.planFrom(place));
     if(isDM()){
+      for(const btn of $('referenceContent').querySelectorAll('[data-edit-entry]')){
+        btn.onclick=()=>this.editPlaceEntry(k,place,entries.find(e=>e.id===btn.dataset.editEntry));
+      }
       listen('editPlace',()=>this.editPlace(k,place,sections,secret,entries));
       listen('deletePlace',async()=>{
         const archive=notes.length===1?'1 party note moves':notes.length+' party notes move';
@@ -291,6 +288,26 @@ export class MapKey {
         await change('atlas_place_notes',{},prior,true);await this.detail(place);
       });
     }
+  }
+  editPlaceEntry(k,place,entry){
+    if(!isDM()||!entry)return;
+    const group=groups[entry.kind];
+    const back=()=>{
+      const current=this.places.find(p=>p.id===place.id);
+      if(current)this.detail(current).catch(err=>this.api.notify(err.message));else this.list();
+    };
+    this.show('edit','Edit '+(entry.name||group.one),'<form id="singleEntryForm"><div class="entryEditor" data-kind="'+entry.kind+
+      '" data-id="'+esc(entry.id)+'">'+entryFields(entry.kind,entry)+'</div><div class="btnrow"><button type="submit" class="btn primary">Save '+group.one+
+      '</button>'+button('cancelEntry','Cancel')+'</div></form>',back);
+    const form=$('singleEntryForm');
+    bindEntryEditors(form);
+    $('cancelEntry').onclick=back;
+    listen('singleEntryForm',async()=>{
+      const edited=await readEntry(form.querySelector('.entryEditor'),entry);
+      checked(await db.rpc('atlas_save_place',{payload:{entry_format:2,id:place.id,type_id:k.id,edit_entry:{...edited,kind:entry.kind}},
+        expected_version:place.version,expected_type_version:k.version}));
+      await this.api.refresh();if(form.isConnected)back();
+    },'submit');
   }
   editPlace(k,p,sections=[],secret=null,entries=[]){
     if(!isDM())return;
@@ -324,7 +341,7 @@ export class MapKey {
       const raw=$('placeLink').value.trim();
       const reference=referenceURL(raw)||'';
       if(raw&&!reference)throw new Error('Use www.example.com or an HTTP or HTTPS address.');
-      const payload={entry_format:1,id,type_id:k.id,x:p.x,y:p.y,name:$('placeName').value.trim(),revealed:$('revealed').checked,pc_details:$('pcDetails').value,
+      const payload={entry_format:2,id,type_id:k.id,x:p.x,y:p.y,name:$('placeName').value.trim(),revealed:$('revealed').checked,pc_details:$('pcDetails').value,
         dm_details:$('dmDetails').value,reference,enabled_fields:$('inheritFields').checked?null:selected(),sections:{}};
       for(const kind of selected()){
         if(kind==='image'){

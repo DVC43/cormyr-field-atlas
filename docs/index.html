@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
 <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=dc275f68c177">
+<link rel="stylesheet" href="./style.css?v=06b35b522442">
 </head>
 <body>
 <header class="mast">
@@ -80,6 +80,10 @@
   </form>
 </dialog>
 <dialog aria-labelledby="keyTitle" id="referenceDialog" class="mapReference"><div class="dialogHead"><div><button id="keyBack" type="button" class="backbtn" hidden>← Back</button><h2 id="keyTitle">Map Legend</h2></div><button id="closeReference" class="iconbutton" aria-label="Close map legend">✕</button></div><div id="referenceContent"></div><p id="keyStatus" role="status" class="hint"></p></dialog>
+<dialog id="offerDialog" aria-labelledby="offerTitle">
+  <div class="dialogHead"><h2 id="offerTitle">Add item or service</h2><button type="button" class="iconbutton" id="offerClose" aria-label="Close item editor">✕</button></div>
+  <form id="offerForm" class="editor"></form>
+</dialog>
 <dialog id="entryDialog" aria-labelledby="entryTitle">
   <div class="dialogHead"><h2 id="entryTitle"></h2><button class="iconbutton" type="button" id="entryClose" aria-label="Close entry">✕</button></div>
   <div id="entryBody"></div>
@@ -94,5 +98,5 @@
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
 {"imports":{"./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=af8cb8283454","./map-geometry.js":"./map-geometry.js?v=9d3235c4cd68","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=71bb1f88e5c5","./renderer.js":"./renderer.js?v=8bcc16c9e6ea","./campaign.js":"./campaign.js?v=1f832cecd44b","./campaign-panel.js":"./campaign-panel.js?v=fa5a25e8af73","./cartography.js":"./cartography.js?v=dbe723870ec4","./atlas-dialogs.js":"./atlas-dialogs.js?v=e3d59d885077","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=780ef09df58a","./removals.js":"./removals.js?v=79b16fc43846","./roads.js":"./roads.js?v=73dd11c9bba5"}}
 </script>
-<script type="module" src="./app.js?v=f177ad904fee"></script>
+<script type="module" src="./app.js?v=974fab8ad4b5"></script>
 </body></html>
