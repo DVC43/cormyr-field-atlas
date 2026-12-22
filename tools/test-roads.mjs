@@ -17,6 +17,19 @@ near(estimate(trip).extraMiles,4);near(estimate(trip).roadMiles,73);
 near(estimate([[0,40],[0,60]]).roadMiles,0);
 near(estimate([[0,50],[100,50]]).extraMiles,25);
 near(estimate([[0,50],[100,50]],{...settings,roads:[]}).extraMiles,100);
+// Mark only the sections that contribute extra travel time, even when a road
+// ends inside a difficult area or a route enters and leaves the same area.
+const woodland={kind:1,points:[[.2,.2],[.8,.2],[.8,.8],[.2,.8]]};
+const varied={...settings,areas:[woodland],roads:[road('forest-road','road',[[30,50],[60,50]])]};
+const line=[[0,50],[100,50]];
+assert.deepEqual(estimate(line,varied).difficultSegments,[[[20,50],[30,50]],[[60,50],[80,50]]]);
+assert.deepEqual(estimate(line,varied,{...walker,costs:walker.costs.map(()=>1)}).difficultSegments,[]);
+assert.deepEqual(estimate(line,varied,{...walker,medium:'water'}).difficultSegments,[]);
+const offMap=estimate([[-10,10],[10,10]],{...settings,areas:[]},{...walker,costs:walker.costs.map(()=>2)});
+assert.deepEqual(offMap.difficultSegments,[[[0,10],[10,10]]]);
+const curved=estimateOnMap(world,[[0,10],[100,10]],'walk',walker,varied,{0:[0,35]});
+const highlighted=curved.difficultSegments.flatMap(path=>path.slice(1).map((p,i)=>Math.hypot(p[0]-path[i][0],p[1]-path[i][1])));
+assert.ok(highlighted.length>1);near(highlighted.reduce((sum,n)=>sum+n,0),curved.extraMiles);
 assert.deepEqual(planTrip(roadNetwork([],world),[2,3],[7,8]),[[2,3],[7,8]]);
 assert.throws(()=>planTrip(net,[3,3],[3,3]),/different/);
 const islands=[road('a','road',[[0,10],[10,10]]),road('b','trail',[[18,10],[30,10]]),road('c','highway',[[40,10],[50,10]])];
