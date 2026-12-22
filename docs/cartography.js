@@ -142,11 +142,13 @@ export function roadForm(editor,map,road){
   show(existing?'Edit road':'Draw road','<form id="roadForm">'+field('Name','roadName',road.name,'required maxlength="100"')+
     '<label>Type<select id="roadKind">'+Object.entries(roadKinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>'+
     '<p class="hint">Highways are solid, roads dashed, and trails dotted. Paths that meet or cross form a junction.</p><div class="btnrow">'+
-    button('drawRoad',road.points.length?'Edit path':'Draw path')+submit('Save road',road.points.length>=2)+
+    button('drawRoad',road.points.length?'Edit path':'Draw path')+(road.points.length?button('roadConnection','Connect to location'):'')+submit('Save road',road.points.length>=2)+
     (existing?button('deleteRoad','Delete road'):'')+'</div></form>',()=>editor.open('cartography'));
   $('roadKind').value=road.kind;
   const read=()=>({...road,name:$('roadName').value.trim(),kind:$('roadKind').value});
-  run('drawRoad',()=>editor.begin(map,'road',{item:read()}));
+  const editPath=()=>editor.begin(map,'road',{item:read()});
+  run('drawRoad',editPath);
+  if($('roadConnection'))run('roadConnection',()=>{editPath();editor.connectRoadPoint()});
   run('roadForm',()=>{
     const total=map.roads.reduce((n,r)=>n+(r.id===road.id?0:r.points.length),road.points.length);
     if(total>8192)throw new Error('The road network can hold up to 8,192 anchors. Simplify this or another road.');

@@ -62,14 +62,15 @@ export class PathEditor {
     });
     return best;
   }
-  draw(ctx,project){
+  draw(ctx,project,pointIndex=null){
     this.handles(project,(kind,i,[x,y])=>{
       ctx.beginPath();
-      if(kind==='point')ctx.arc(x,y,4.5,0,Math.PI*2);
+      const selected=kind==='point'?i===pointIndex:i===this.selected;
+      if(kind==='point')ctx.arc(x,y,selected?6:4.5,0,Math.PI*2);
       else{ctx.moveTo(x,y-6);ctx.lineTo(x+6,y);ctx.lineTo(x,y+6);ctx.lineTo(x-6,y);ctx.closePath()}
-      ctx.fillStyle=kind==='point'?'#fffaf0':i===this.selected?'#ffc45b':'#e5f2eb';
+      ctx.fillStyle=selected?'#ffc45b':kind==='point'?'#fffaf0':'#e5f2eb';
       ctx.strokeStyle=kind==='point'?'#9b4018':'#235a46';
-      ctx.lineWidth=i===this.selected&&kind==='segment'?2.5:1.7;ctx.fill();ctx.stroke();
+      ctx.lineWidth=selected?2.5:1.7;ctx.fill();ctx.stroke();
     });
   }
 }

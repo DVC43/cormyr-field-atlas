@@ -16,6 +16,7 @@ export class MapControls {
   constructor(api){this.api=api;this.capture=null}
   interrupted(){
     if(!this.capture)return;
+    if($('roadConnectionForm')&&$('campaignDialog').open)closeSettings();
     this.drag=null;this.capture=null;this.toolbar();this.api.endCapture();
   }
   open(section='map'){
@@ -207,8 +208,13 @@ export class MapControls {
     el.innerHTML='<strong>'+prompt+' ('+points.length+')</strong>'+
       (editor?'<small>Click to add a point. Drag a circle to move it or a diamond to bend. Select a diamond to insert or straighten.</small>'+
         button('insertPoint','Insert point')+button('straighten','Straighten')+
+        (c.type==='road'?button('connectRoadPoint','Connect to location'):'')+
         (c.type!=='route'?button('redrawPath','Start over'):''):'')+
       button('undoCorner','Undo')+button('finishShape',finish)+button('cancelShape','Cancel');
+    if(c.type==='road'){
+      $('connectRoadPoint').disabled=!points.length;
+      $('connectRoadPoint').onclick=()=>this.connectRoadPoint();
+    }
     if(editor){
       if($('redrawPath')){
         $('redrawPath').disabled=!points.length;
@@ -218,19 +224,53 @@ export class MapControls {
             detail:'Clear '+n+' drawn '+(n===1?'point':'points')+' and their bends from this draft. Undo restores them before you accept the drawing.'+
               (river&&c.fields.river.crossings.some(s=>!s.removed)?' Marked crossings will move to the replacement centerline.':'')}))return;
           if(this.capture!==c)return;
-          editor.remember();editor.points=[];editor.bends={};editor.sites=[];editor.selected=null;this.changed();
+          editor.remember();editor.points=[];editor.bends={};editor.sites=[];editor.selected=null;c.pointIndex=null;this.changed();
         };
       }
       $('insertPoint').disabled=editor.selected===null||points.length>=editor.limit;
       $('straighten').disabled=editor.selected===null||!bendAt(editor,editor.selected);
-      $('insertPoint').onclick=()=>{editor.split();this.changed()};
+      $('insertPoint').onclick=()=>{
+        if(c.type==='road')c.pointIndex=editor.selected+1;
+        editor.split();this.changed();
+      };
       $('straighten').onclick=()=>{editor.straighten();this.changed()};
     }
     $('undoCorner').disabled=editor?!editor.history.length:!points.length;
     $('finishShape').disabled=points.length<minimum;
-    $('undoCorner').onclick=()=>{if(editor)editor.undo();else points.pop();this.changed()};
+    $('undoCorner').onclick=()=>{if(editor)editor.undo();else points.pop();c.pointIndex=null;this.changed()};
     $('cancelShape').onclick=()=>this.cancel();
     $('finishShape').onclick=()=>this.finish();
+  }
+  connectRoadPoint(){
+    const capture=this.capture;
+    if(capture?.type!=='road'||!isDM())return;
+    const editor=capture.editor,places=this.api.locations();
+    const pointOptions=editor.points.map((p,i)=>{
+      const label=i===0?'Start':i===editor.points.length-1?'End':'Intermediate';
+      return '<option value="'+i+'">Point '+(i+1)+' · '+label+'</option>';
+    }).join('');
+    const placeOptions=places.map(place=>'<option value="'+esc(place.id)+'">'+esc(place.name)+(place.revealed?'':' · DM only')+'</option>').join('');
+    show('Connect to location','<form id="roadConnectionForm"><label>Road point<select id="connectionPoint" required><option value="">Choose a point</option>'+pointOptions+'</select></label>'+
+      '<label>Map location<select id="connectionLocation" required><option value="">Choose a placed icon</option>'+placeOptions+'</select></label>'+
+      (places.length?'':'<p class="hint">Place a Map Key icon on the map first.</p>')+
+      '<div class="btnrow"><button class="btn primary" type="submit" '+(places.length?'':'disabled')+'>Snap to center</button>'+button('cancelConnection','Cancel')+'</div></form>');
+    if(capture.pointIndex!=null)$('connectionPoint').value=String(capture.pointIndex);
+    run('cancelConnection',closeSettings);
+    run('roadConnectionForm',()=>{
+      if(capture!==this.capture||!isDM())throw new Error('Reopen the road editor to connect this point.');
+      const pointIndex=Number($('connectionPoint').value);
+      const place=this.api.locations().find(p=>p.id===$('connectionLocation').value);
+      if(!place)throw new Error('That location is no longer available. Reopen the list to choose another.');
+      const center=[place.x,place.y],same=p=>p&&p[0]===center[0]&&p[1]===center[1];
+      if(same(editor.points[pointIndex-1])||same(editor.points[pointIndex+1]))
+        throw new Error('An adjacent road point already occupies this center. Choose another point or location.');
+      if(!same(editor.points[pointIndex])){
+        editor.remember();editor.move({kind:'point',index:pointIndex},center);
+      }
+      capture.pointIndex=pointIndex;editor.selected=null;
+      closeSettings();this.changed();$('connectRoadPoint').focus();
+      this.api.notify('Point '+(pointIndex+1)+' is at the center of '+place.name+'.');
+    },'submit');
   }
   changed(){this.toolbar();this.api.redraw()}
   startHandle(pixel,view,touch){
@@ -239,6 +279,7 @@ export class MapControls {
     const hit=editor.hit(pixel,p=>view.project(...fromCanvasFraction(p,view.world)),touch?16:10);
     if(!hit)return false;
     this.drag={...hit,editor,moving:false};
+    if(this.capture.type==='road')this.capture.pointIndex=hit.kind==='point'?hit.index:null;
     editor.selected=hit.kind==='segment'?hit.index:null;
     this.changed();return true;
   }
@@ -281,6 +322,7 @@ export class MapControls {
     if(c.editor){
       if(c.editor.points.some(q=>q[0]===p[0]&&q[1]===p[1])&&c.type!=='route'){this.api.notify('Choose a different point.');return}
       if(!c.editor.append(p)){this.api.notify('The limit is '+c.editor.limit+' points.');return}
+      if(c.type==='road')c.pointIndex=c.editor.points.length-1;
       this.changed();return;
     }
     if(c.type==='label'){c.points=[p];this.changed();return}
@@ -359,7 +401,7 @@ export class MapControls {
     if(c.type==='area')c.map.areas.forEach((a,i)=>{if(i!==c.fields.index)shape(sampledPath(a,true),true,false)});
     if(c.editor){
       if(c.type!=='river')shape(sampledPath(c.editor,c.editor.closed),c.editor.closed&&c.editor.points.length>=3,true);
-      c.editor.draw(ctx,p=>view.project(...fromCanvasFraction(p,view.world)));
+      c.editor.draw(ctx,p=>view.project(...fromCanvasFraction(p,view.world)),c.type==='road'?c.pointIndex:null);
     }else shape(c.points,false,true);
     ctx.restore();
   }
