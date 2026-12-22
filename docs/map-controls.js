@@ -386,7 +386,7 @@ export class MapControls {
       const pixels=points.map(p=>view.project(...fromCanvasFraction(p,view.world)));
       ctx.beginPath();ctx.moveTo(...pixels[0]);for(const p of pixels.slice(1))ctx.lineTo(...p);
       if(closed){ctx.closePath();ctx.fillStyle=active?'#ffba4538':'#37795133';ctx.fill()}
-      ctx.strokeStyle=active?'#a44011':'#276441';ctx.lineWidth=active?3:2;ctx.stroke();
+      ctx.strokeStyle=c.type==='route'?c.fields.color:active?'#a44011':'#276441';ctx.lineWidth=active?3:2;ctx.stroke();
       if(active&&!c.editor)for(const p of pixels){ctx.beginPath();ctx.arc(...p,4,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.stroke()}
     };
     const rivers=(c.map?.rivers||[]).filter(r=>r.id!==c.fields.river?.id);

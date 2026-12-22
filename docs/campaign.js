@@ -56,7 +56,9 @@ export async function change(table,fields,prior,remove=false){
   if(!row) throw new Error('This entry changed or access was removed. Reopen it to see the latest version.');
   return row;
 }
-export const markerColor=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value.toLowerCase():'#365a47';
+const hexColor=(value,fallback)=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)?value.toLowerCase():fallback;
+export const markerColor=value=>hexColor(value,'#365a47');
+export const routeColor=value=>hexColor(value,'#81523b');
 const point=p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&Math.abs(n)<=10000);
 export function journalData(kind,data,reading=false){
   if(!data||typeof data.name!=='string'||!data.name.trim()||data.name.length>150) throw new Error('Enter a title of 1–150 characters.');
@@ -74,7 +76,7 @@ export function journalData(kind,data,reading=false){
       }
       bends[key]=value;
     }
-    const shape=shapeFields(data.points,bends);
+    const shape={...shapeFields(data.points,bends),color:routeColor(data.color)};
     if(data.journey){
       const saved=journey(data.journey.profile,data.journey.pace,data.journey.extra);
       return {...record,...shape,journey:saved,mode:saved.profile.id,pace:rates(saved).hour};

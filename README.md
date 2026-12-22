@@ -38,7 +38,7 @@ In **Trace a route**, click the map to set points. Press **Esc** to finish traci
 - **Distance scale.** Choose **Calibrate with two points**, click two landmarks or the ends of a scale bar, enter their known distance in miles, and save. The scale bar, journal distances, and route estimates update. **Clear scale** leaves the route paths available until you calibrate again.
 - **Zoom limits.** Set the minimum and maximum as multiples of the zoom that fits the map canvas. Equal values lock the zoom. Both DM and player views use these limits.
 
-Markers, borders, and map labels share the preset swatches, custom hex field, **Save color**, and **Cancel**. Hover over a visible Field Journal marker to read its name. Click a placed Map Legend icon to open its location details.
+Routes, markers, borders, and map labels share the preset swatches, custom hex field, **Save color**, and **Cancel**. Use **Route color** on a traced route or planned trip and **Save route** to keep the choice. Waypoints appear while adding points or using **Edit path**. Press **Esc** after tracing to review the line. On a phone, tapping **Review route** also finishes tracing. Hover over a visible Field Journal marker to read its name. Click a placed Map Legend icon to open its location details.
 
 ## Publishing or restoring the viewer
 
