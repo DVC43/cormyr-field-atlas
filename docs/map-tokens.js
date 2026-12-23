@@ -1,4 +1,4 @@
-import {change,isDM,rows} from './campaign.js';
+import {campaign,change,isDM,rows} from './campaign.js';
 import {escape,show,run,closeSettings} from './campaign-panel.js';
 import {confirmRemoval} from './removals.js';
 
@@ -84,9 +84,15 @@ export class MapTokens {
     items.forEach((t,i)=>{if($('tokenRow'+i))run('tokenRow'+i,()=>this.details(t))});
   }
   details(t){
+    const canPlan=t.kind==='party'&&!campaign.preview;
     show(t.name,'<div id="tokenDetails" data-id="'+escape(t.id)+'"><div class="tokenIdentity">'+badge(t)+escape(frames[t.kind].name)+(isDM()?' · '+visibilityNames[t.visibility]:'')+'</div><div class="btnrow">'+
-      button('tokenLocate','Show On Map')+(isDM()?button('tokenMove','Move')+button('tokenEdit','Edit')+button('tokenDelete','Delete','danger'):'')+'</div></div>',()=>this.list());
+      button('tokenLocate','Show On Map')+(canPlan?button('tokenPlanFrom','Plan Trip From Here'):'')+
+      (isDM()?button('tokenMove','Move')+button('tokenEdit','Edit')+button('tokenDelete','Delete','danger'):'')+'</div></div>',()=>this.list());
     run('tokenLocate',()=>{closeSettings();this.api.locate(t)});
+    if(canPlan)run('tokenPlanFrom',()=>this.api.planFrom(t,()=>{
+      const current=this.items.find(item=>item.id===t.id);
+      if(current)this.details(current);else this.list();
+    }));
     if(!isDM())return;
     run('tokenMove',()=>this.pick(t));
     run('tokenEdit',()=>this.editor(t));

@@ -236,9 +236,9 @@ function newRoute(mode){
  const plan=journey(mode);
  return {name:'',color:routeColor(),mode:mode.id,pace:rates(plan).hour,journey:plan,points:[]};
 }
-function openTripPlanner(originId=null){
+function openTripPlanner(originId=null,back=null){
  const info=helpInfo('planTripHelp','About Plan Trip','Connected highways, roads, and trails are used whenever possible. You can edit your journeys path before saving.');
- const showPlanner=body=>show('Plan Trip',body,null,info);
+ const showPlanner=body=>show('Plan Trip',body,back,info);
  if(originId){
    if(campaign.preview)return;
    if(draft){showPlanner('<p>Save or cancel the current edit before starting a new trip.</p>');return}
@@ -683,11 +683,11 @@ function reviewRoute(){
 }
 $('mapPrompt').onclick=()=>{if(action==='tokenPick')tokens.cancelPick();else if(isMobile()&&screen==='route'&&action==='route')reviewRoute()};
 $('plus').onclick=()=>{view?.zoom(1.35);invalidate()};$('minus').onclick=()=>{view?.zoom(1/1.35);invalidate()};$('fit').onclick=()=>{if(view){view.home();invalidate()}};
-const contacts=new Map();let primary=null,gestureUsed=false;
+const contacts=new Map();let primary=null,gestureUsed=false,pendingMapTap=null;
 function pos(e){const r=canvas.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
 canvas.addEventListener('pointerdown',e=>{
  if(!view)return;
- clearMarkerTip();canvas.setPointerCapture(e.pointerId);
+ pendingMapTap=null;clearMarkerTip();canvas.setPointerCapture(e.pointerId);
  const p=pos(e);contacts.set(e.pointerId,p);
  if(contacts.size===1){
    primary={x:p[0],y:p[1],id:e.pointerId};moved=false;gestureUsed=false;
@@ -719,12 +719,17 @@ canvas.addEventListener('pointerup',e=>{
    invalidate(false);
  }
  const handled=mapControls.endHandle();
- if(!handled&&view&&contacts.has(e.pointerId)&&!moved&&!gestureUsed&&e.button===0)activate(...pos(e));
+ if(!handled&&view&&contacts.has(e.pointerId)&&!moved&&!gestureUsed&&e.button===0)pendingMapTap=pos(e);
  contacts.delete(e.pointerId);
  if(!contacts.size){primary=null;canvas.classList.remove('moving')}
 });
+// Opening a modal on pointerup lets the same touch click a newly displayed button.
+canvas.addEventListener('click',()=>{
+ const point=pendingMapTap;pendingMapTap=null;
+ if(point)activate(...point);
+});
 canvas.addEventListener('pointercancel',e=>{
- tokens.drag=null;invalidate(false);mapControls.endHandle(true);contacts.delete(e.pointerId);gestureUsed=true;
+ pendingMapTap=null;tokens.drag=null;invalidate(false);mapControls.endHandle(true);contacts.delete(e.pointerId);gestureUsed=true;
  if(!contacts.size)primary=null;
  canvas.classList.remove('moving');
 });
@@ -814,6 +819,7 @@ async function moveJourneyToken(btn){
  }catch(err){notify(err.message)}finally{btn.disabled=false}
 }
 const tokens=new MapTokens({
+ planFrom:(t,back)=>openTripPlanner('token-'+t.id,back),
  refresh:refreshCampaign,redraw:()=>invalidate(false),notify,
  locate(t){view.cam.x=t.x*world.w;view.cam.y=t.y*world.h;mobilePanel(false);invalidate()},
  choose(t){mapControls.interrupted();setScreen('atlas');tokens.picking=t;action='tokenPick';updatePrompt();mobilePanel(false);canvas.focus()},
