@@ -207,3 +207,9 @@ a,summary,.detailLink,.settingsList button,.artStack [id^="art-"],#aboutBtn span
 @media (max-width:370px){
   .tabs .ico{display:none}
 }
+#tokenLayer{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.mapToken{position:absolute;top:0;left:0;width:36px;height:36px;filter:drop-shadow(0 1px 1px #34271ca8)}
+.tokenBadge{display:block;width:100%;height:100%}
+.proposedToken{opacity:.72;outline:2px dashed #ffe8a5;outline-offset:2px;border-radius:50%}
+.tokenIdentity{display:flex;gap:.65rem;align-items:center;margin:.7rem 0}
+.tokenIdentity .tokenBadge{width:48px;height:48px;flex:none}
