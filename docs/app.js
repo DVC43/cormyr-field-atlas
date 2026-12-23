@@ -204,10 +204,32 @@ function boatControls(route){
  return '<label>River<select id="riverChoice">'+rivers.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===riverId?'selected':'')+'>'+esc(r.name)+'</option>').join('')+
    '</select></label><div class="btnrow">'+iconBtn('followRiver','route','Follow River')+'</div>';
 }
-function tripStops(){
+function tripStops(tokenRows=tokens.items){
  const places=mapKey.places.map(p=>({id:'place-'+p.id,name:p.name,point:[p.x*world.w,p.y*world.h],group:'Map Locations'}));
  const markers=journal.markers.map(m=>({id:'marker-'+m.id,name:m.name,point:m.point,group:'Journal Markers'}));
- return [...places,...markers];
+ const tokenStops=tokenRows.map(t=>({id:'token-'+t.id,name:t.name,point:fromCanvasFraction([t.x,t.y],world),
+   group:t.kind==='party'?'Party Tokens':'Other Tokens',token:t}));
+ return [...places,...markers,...tokenStops];
+}
+function fillTripSelect(select,stops){
+ const groups=['Party Tokens','Map Locations','Journal Markers','Other Tokens'].map(group=>{
+   const choices=stops.filter(s=>s.group===group).sort((a,b)=>a.name.localeCompare(b.name));
+   return choices.length?'<optgroup label="'+group+'">'+choices.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')+'</optgroup>':'';
+ }).join('');
+ if(select.tripGroups===groups)return;
+ const previous=select.value;
+ select.innerHTML='<option value="">Select An Endpoint</option>'+groups;
+ select.value=stops.some(s=>s.id===previous)?previous:'';
+ select.tripGroups=groups;
+}
+function updateTripChoices(stops=tripStops()){
+ const from=$('tripFrom');
+ const destinations=()=>fillTripSelect($('tripTo'),stops.filter(s=>s.id!==from?.value));
+ if(from){
+   fillTripSelect(from,stops.filter(s=>!s.token||s.token.kind==='party'));
+   from.onchange=destinations;
+ }
+ destinations();
 }
 function landMode(){return campaign.modes.find(mode=>mode.medium==='land')}
 function newRoute(mode){
@@ -223,21 +245,28 @@ function openTripPlanner(originId=null){
    if(!landMode()){showPlanner('<p>The DM can add a land travel mode in Travel Settings to enable trip planning.</p>');return}
  }else syncDraft();
  const last=originId?null:draft.points.at(-1);
- const stops=tripStops();
- const groups=['Map Locations','Journal Markers'].map(group=>{
-   const choices=stops.filter(s=>s.group===group).sort((a,b)=>a.name.localeCompare(b.name));
-   return choices.length?'<optgroup label="'+group+'">'+choices.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join('')+'</optgroup>':'';
- }).join('');
- const choose='<option value="">Select A Location Or Marker</option>'+groups;
- const from=last?'<p>From the last point on this route</p>':'<label>From<select id="tripFrom" required>'+choose+'</select></label>';
- showPlanner('<form id="tripForm">'+from+'<label>To<select id="tripTo" required>'+choose+'</select></label>'+
+ const fromField=last?'<p>From the last point on this route</p>':'<label>From<select id="tripFrom" required></select></label>';
+ showPlanner('<form id="tripForm">'+fromField+'<label>To<select id="tripTo" required></select></label>'+
    '<div class="btnrow"><button class="btn primary" type="submit">'+(last?'Append Trip':'Build Trip')+'</button></div></form>');
- if(originId)$('tripFrom').value=originId;
- $(originId||last?'tripTo':'tripFrom').focus();
- run('tripForm',()=>{
-   const available=tripStops(),to=available.find(s=>s.id===$('tripTo').value);
-   const from=last?{point:last}:available.find(s=>s.id===$('tripFrom').value);
-   if(!to||!from)throw new Error('Select available endpoints. Add a journal marker for a new destination.');
+ const form=$('tripForm'),fromSelect=$('tripFrom'),toSelect=$('tripTo');
+ updateTripChoices();
+ if(originId){fromSelect.value=originId;fromSelect.onchange()}
+ (originId||last?toSelect:fromSelect).focus();
+ run('tripForm',async()=>{
+   const fromId=fromSelect?.value,toId=toSelect.value;
+   let available;
+   if([fromId,toId].some(id=>id?.startsWith('token-'))){
+     // Tokens can move or be concealed while the planner is open.
+     const latest=await loadTokens();
+     if(!form.isConnected||!$('campaignDialog').open)return;
+     if(latest.error)throw new Error('Could not refresh token positions. Try building the trip again.');
+     available=tripStops(latest.items);
+     if(fromSelect?.value!==fromId||toSelect.value!==toId)throw new Error('The endpoints changed. Review your selections.');
+     updateTripChoices(available);
+   }else available=tripStops();
+   const from=last?{point:last}:available.find(s=>s.id===fromId&&(!s.token||s.token.kind==='party'));
+   const to=available.find(s=>s.id===toId&&s.id!==fromId);
+   if(!to||!from)throw new Error('An endpoint is no longer available. Choose the endpoints again.');
    const network=roadNetwork(campaign.mapSettings?.roads,world);
    const points=planTrip(network,from.point,to.point);
    const addition=last?points.slice(1):points;
@@ -249,6 +278,7 @@ function openTripPlanner(originId=null){
      if(workspace!=='atlas')workspace='routes';
      if($('referenceDialog').open)$('referenceDialog').close();
    }
+   if(!last)tokenJourney=isDM()&&from.token?{token:from.token}:null;
    draft.points.push(...addition);removedRoutePoints=[];
    if(!draft.name&&from.name)draft.name=(from.name+' to '+to.name).slice(0,100);
    action=null;hover=null;$('campaignDialog').close();renderPanel();mobilePanel(true);invalidate(false);
@@ -816,6 +846,7 @@ async function refreshCampaign(){
  }
  journal=next.journal;tokens.sync(tokenData);
  mapKey.sync(next.types,next.places);
+ if($('tripForm')&&$('campaignDialog').open)updateTripChoices();
  if(!view)return;
  await updateArtwork(epoch);
  if(epoch!==readEpoch)return;
