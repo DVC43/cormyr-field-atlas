@@ -150,13 +150,14 @@ export class MapKey {
         body+=legendCard(k,i,places,filtered,this.expandedKey);
         continue;
       }
+      if(!query&&k.show_in_player_legend===false)continue;
       const locations=places.length?'<details class="symbolLocations" data-symbol="'+esc(k.id)+'" '+
         (filtered?'open data-filtered':this.expanded.has(k.id)?'open':'')+'><summary>View Locations ('+places.length+')</summary>'+placementList(places,false)+'</details>':'';
       body+='<section class="keyItem">'+image(k.icon_path,'','keyIcon')+'<div><h3>'+esc(k.label)+'</h3>'+
         (k.details?prose(k.details):'')+locations+'</div></section>';
     }
     if(filtered&&!body)body='<p role="status">No matching locations.</p>';
-    else if(!this.types.length)body+=prose(editing?'Add a key entry to choose its icon and location fields.':'Symbols appear here when a location is revealed on the map.');
+    else if(!body)body=prose(editing?'Add a key entry to choose its icon and location fields.':'No icons are listed. Search for a revealed location by name.');
     const results=$('legendResults');results.innerHTML=body;loadImages(results);
     results.querySelectorAll('[data-place],[data-locate]').forEach(btn=>{
       btn.onclick=()=>{
@@ -207,6 +208,8 @@ export class MapKey {
     this.show('edit',k?'Edit Key Entry':'New Key Entry','<form id="keyForm">'+textField('keyLabel','Icon Label',k?.label,120)+
       image(k?.icon_path,'Current icon','keyIcon')+fileInput('keyIcon',k?'Replace Icon (Optional)':'Icon Image',!k)+
       '<p class="hint">For clear detail at high zoom, use an original icon at least 256 pixels on its longest side.</p>'+area('keyDetails','Icon Details (Optional)',k?.details,15000)+
+      check('showInPlayerLegend','Show In Player Legend',k?.show_in_player_legend??true)+
+      '<p class="hint">Players can always search for revealed locations by name or open them on the map.</p>'+
       '<fieldset><legend>Optional Location Fields</legend>'+Object.entries(options).map(([id,title])=>check('enable-'+id,title,enabled.includes(id))).join('')+'</fieldset>'+
       '<div id="keyDefault">'+image(k?.image_path,'Current default image','keyPhoto')+fileInput('typeImage','Default Location Image (Optional)')+(k?.image_path?check('clearDefault','Remove Default Image',false):'')+'</div>'+
       '<div class="btnrow"><button type="submit" class="btn primary">Save Key Entry</button>'+(k?button('deleteKey','Delete Key Type'):'')+'</div></form>',()=>this.list());
@@ -217,6 +220,7 @@ export class MapKey {
     listen('keyForm',async()=>{
       const icon=$('keyIcon').files[0],file=$('clearDefault')?.checked?null:$('typeImage').files[0];
       const fields={label:$('keyLabel').value.trim(),details:$('keyDetails').value,enabled:Object.keys(options).filter(id=>$('enable-'+id).checked)};
+      fields.show_in_player_legend=$('showInPlayerLegend').checked;
       const previous=$('clearDefault')?.checked?null:k?.image_path;
       fields.image_path=fields.enabled.includes('image')?(file?await uploadImage(file):previous||null):null;
       fields.icon_path=icon?await uploadImage(icon):k.icon_path;
