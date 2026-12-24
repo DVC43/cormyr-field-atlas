@@ -14,7 +14,9 @@ In **Campaign → Manage players**, add a username or open an existing player to
 
 In **Campaign → Map Layers**, add or replace a PNG, JPEG or WebP, adjust position, size, opacity and player visibility, change the stacking order, or delete a layer. Map B starts at the bottom and can be replaced, reordered, or deleted. The lowest visible layer provides the base for transparent artwork. The list shows the top layer first. Use **Back** to return within settings.
 
-New artwork, icons, location maps, portraits and establishment images are optimized in the uploader’s browser. The atlas tries full-resolution lossless WebP and uploads the smaller file. Existing WebPs, animated or high-bit-depth PNGs, and images with unsupported color profiles keep their original encoding. If an image exceeds the encoder’s working limits or encoding fails, the original is used. The prepared base-map import already uses WebP artwork and retains its scalable SVG overlay.
+When adding or replacing a layer, choose **Relief or Base Map · Photo 75** for painted terrain or **Lettering or Fine Linework · Lossless** for artwork with text, including labeled base maps. Both preserve the source dimensions. Legend icons, location maps, portraits, and establishment images automatically use lossless optimization. The browser uploads a WebP only when it is smaller. A manually compressed lossy WebP passes through directly. A static lossless WebP can also be optimized with Photo 75.
+
+Map layer source files can be up to 128 MiB. The final upload must fit the existing 25 MiB storage limit. Animated, high-bit-depth, or unsupported color-profile images keep their original encoding, as do sources that exceed encoder limits. The prepared base-map import already uses WebP artwork and retains its scalable SVG overlay.
 
 Apply [the token image format update](database/token-image-formats.sql) on the QNAP before deploying this viewer. Custom emblems compare a 64-pixel transparent badge in PNG and lossless WebP with the original upload and store the smallest. Previously uploaded images continue to work.
 
