@@ -46,15 +46,28 @@ function ordinaryJpeg(data) {
   return false;
 }
 
-function encodeLossless(source) {
+// Only a static, unprofiled lossless WebP is a candidate for Photo 75.
+function losslessWebP(data) {
+  for (let p = 12; p + 8 <= data.byteLength;) {
+    const name = tag(data, p, 4), length = data.getUint32(p + 4, true);
+    if (p + 8 + length > data.byteLength) return false;
+    if (name === 'VP8X' && (length !== 10 || (data.getUint8(p + 8) & 0x2a))) return false;
+    if (name === 'VP8L') return true;
+    if (name !== 'VP8X') return false;
+    p += 8 + length + (length % 2);
+  }
+  return false;
+}
+
+function encodeWebP(source, photo) {
   return new Promise(resolve => {
-    const worker = new Worker(new URL('./webp-worker.js', import.meta.url), {type: 'module'});
+    const worker = new Worker(new URL('./webp-worker.js?v=photo75', import.meta.url), {type: 'module'});
     const finish = blob => { clearTimeout(timeout); worker.terminate(); resolve(blob); };
     const timeout = setTimeout(() => finish(null), 120000);
     worker.onmessage = e => finish(e.data);
     worker.onmessageerror = () => finish(null);
     worker.onerror = e => { e.preventDefault(); finish(null); };
-    try { worker.postMessage(source, [source]); } catch { finish(null); }
+    try { worker.postMessage({source, photo}, [source]); } catch { finish(null); }
   });
 }
 
@@ -73,17 +86,21 @@ export async function prepareImage(file, maxMiB) {
   return createImageBitmap(file);
 }
 
-export async function smallerWebP(original, bitmap, fromCanvas = false) {
+export async function smallerWebP(original, bitmap, {photo = false, fromCanvas = false} = {}) {
   try {
     // WebP limits each dimension to 16383. Bound temporary memory for very large originals.
-    if (original.type === 'image/webp' || bitmap.width > 16383 || bitmap.height > 16383 ||
+    const webp = original.type === 'image/webp';
+    if ((webp && !photo) || bitmap.width > 16383 || bitmap.height > 16383 ||
         bitmap.width * bitmap.height > 64 * 1024 * 1024) return original;
     const data = new DataView(await original.arrayBuffer());
     const png = original.type === 'image/png';
-    if (!fromCanvas && !(png ? ordinaryPng(data) : ordinaryJpeg(data))) return original;
+    if (webp && !losslessWebP(data)) return original;
+    if (png && !fromCanvas && !ordinaryPng(data)) return original;
+    if (original.type === 'image/jpeg' && !ordinaryJpeg(data)) return original;
     // Decode PNG from its bytes so semitransparent edges never go through premultiplied canvas RGB.
-    if (png) bitmap.close();
-    const candidate = await encodeLossless(png ? data.buffer : bitmap);
+    const rawPng = png && !photo;
+    if (rawPng) bitmap.close();
+    const candidate = await encodeWebP(rawPng ? data.buffer : bitmap, photo);
     return candidate?.type === 'image/webp' && candidate.size > 0 && candidate.size < original.size
       ? candidate : original;
   } catch {

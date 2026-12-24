@@ -38,7 +38,7 @@ async function emblemImage(file){
   }finally{bitmap.close()}
   const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
   if(!png)throw new Error('Could not prepare this emblem image.');
-  const thumbnail=await smallerWebP(png,await createImageBitmap(canvas),true);
+  const thumbnail=await smallerWebP(png,await createImageBitmap(canvas),{fromCanvas:true});
   const smallest=file.size<=thumbnail.size?file:thumbnail;
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();

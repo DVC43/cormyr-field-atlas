@@ -159,7 +159,13 @@ function artEdit(art,api){
   const coords=[['x','Left Offset (%)',0,-100,100],['y','Top Offset (%)',0,-100,100],['width','Width (%)',100,.1,300],['height','Height (%)',100,.1,300],['opacity','Opacity (%)',100,0,100]];
   const back=()=>artList(api);
   const remove=art?btn('deleteArt',art.deleting?'Finish Removing Artwork':'Delete Artwork'):'';
-  const form='<form id="artForm">'+field('artName','Layer Name',art?.name||'')+'<label>'+(art?'Replace Image (Optional)':'Image File')+'<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>' +'<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+check('artRevealed','Available In Player View',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save Artwork</button>'+remove+'</div></form>';
+  const layerKind='<label id="layerKindField"'+(art?' hidden':'')+'>Artwork Type<select id="layerKind"'+(art?' disabled':' required')+'>'+
+    '<option value="">Select Artwork Type</option><option value="relief">Relief or Base Map · Photo 75</option>'+
+    '<option value="lettering">Lettering or Fine Linework · Lossless</option></select></label>';
+  const form='<form id="artForm">'+field('artName','Layer Name',art?.name||'')+'<label>'+(art?'Replace Image (Optional)':'Image File')+
+    '<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>'+layerKind+
+    '<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+
+    check('artRevealed','Available In Player View',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save Artwork</button>'+remove+'</div></form>';
   show(art?'Edit Artwork':'Add Artwork',art?.deleting?remove:form,back);
   if(art)run('deleteArt',async()=>{
     const action=art.deleting?'Finish Removal':'Delete Layer';
@@ -175,8 +181,13 @@ function artEdit(art,api){
     const file=$('imageFile'),undo=document.createElement('button');
     undo.type='button';undo.className='btn';undo.textContent='Undo Replacement';undo.hidden=true;
     file.closest('label').after(undo);
-    file.onchange=()=>{undo.hidden=!file.files.length};
-    undo.onclick=()=>{file.value='';undo.hidden=true;file.focus()};
+    const syncReplacement=()=>{
+      const replacing=Boolean(file.files.length);
+      undo.hidden=!replacing;$('layerKindField').hidden=!replacing;
+      $('layerKind').disabled=!replacing;$('layerKind').required=replacing;$('layerKind').value='';
+    };
+    file.onchange=syncReplacement;
+    undo.onclick=()=>{file.value='';syncReplacement();file.focus()};
   }
   run('artForm',async()=>{
     const fields={name:$('artName').value.trim(),revealed:$('artRevealed').checked};
@@ -185,7 +196,10 @@ function artEdit(art,api){
     const replacingUpload=file&&art?.path.startsWith('uploads/');
     if(replacingUpload&&!await confirmRemoval({title:'Replace the image for “'+art.name+'”?',action:'Replace Image',
       detail:'Saving this layer will delete its previous uploaded image and display '+file.name+' in its place.'}))return;
-    if(file)fields.path=await uploadImage(file);
+    if(file){
+      status('Preparing and uploading layer…');
+      fields.path=await uploadImage(file,$('layerKind').value);
+    }
     if(!art)fields.id=crypto.randomUUID();
     await change('atlas_artwork',fields,art);
     if(replacingUpload)await db.storage.from('atlas').remove([art.path]);

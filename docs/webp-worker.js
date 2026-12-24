@@ -17,13 +17,15 @@ async function sourcePixels(source) {
   return pixels;
 }
 
-self.onmessage = async ({data: source}) => {
+// WebPConfigPreset(WEBP_PRESET_PHOTO, 75) differs from the default preset in these four fields.
+const photo75 = {...defaultOptions, quality: 75, sns_strength: 80, filter_strength: 30, filter_sharpness: 3, preprocessing: 2};
+const lossless = {...defaultOptions, lossless: 1, near_lossless: 100, exact: 1, low_memory: 1};
+
+self.onmessage = async ({data: {source, photo}}) => {
   try {
     const pixels = await sourcePixels(source);
     const encoder = await createEncoder({noInitialRun: true});
-    const bytes = encoder.encode(pixels.data, pixels.width, pixels.height, {
-      ...defaultOptions, lossless: 1, near_lossless: 100, exact: 1, low_memory: 1
-    });
+    const bytes = encoder.encode(pixels.data, pixels.width, pixels.height, photo ? photo75 : lossless);
     self.postMessage(bytes ? new Blob([bytes], {type: 'image/webp'}) : null);
   } catch {
     self.postMessage(null);
