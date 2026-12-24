@@ -174,13 +174,42 @@ a,summary,.detailLink,.settingsList button,.artStack [id^="art-"],#aboutBtn span
   text-decoration-line:underline;text-underline-offset:.16em;
 }
 .legendVisibility{display:block;color:var(--muted);font-size:.8rem}
-#referenceContent .legendActions{flex-wrap:wrap;overflow:visible}
 #referenceContent .symbolLocations li>div{min-width:0}
 
 .legendFilters{display:flex;align-items:start;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 #referenceContent .legendFilters label{flex:1 1 8rem;margin:0}
 #referenceContent .legendFilters :is(select,input){height:2.5rem;min-width:0}
 #referenceContent .legendFilters label:first-child{flex-grow:2}
+
+#referenceDialog.dmLegend[open]{display:flex;flex-direction:column;width:min(68rem,94vw);overflow:hidden}
+.dmLegend #referenceContent{display:flex;flex-direction:column;min-height:0}
+.dmLegend .legendFilters{align-items:end;flex:none}
+.dmLegend #legendResults{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;
+  gap:.75rem;overflow:auto;overscroll-behavior:contain;padding:.25rem;
+}
+.legendCard,.legendPlacements{min-width:0;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:6px;padding:.75rem;background:#fffef7}
+.legendCard header{display:flex;align-items:center;gap:.55rem}
+.legendCard h3,.legendCard p{margin:0}
+.legendCard p{margin-top:.35rem}
+.legendActions{display:flex;gap:.5rem;margin-top:.6rem}
+.legendDisclosure,.legendCard summary{font-size:.875rem;font-weight:600}
+.legendDisclosure{padding:.5rem 0 .15rem}
+.legendDisclosure::before{content:"▸"}
+.legendDisclosure[aria-expanded="true"]::before{content:"▾"}
+.legendPlacements,.dmLegend #legendResults>p{grid-column:1/-1}
+.legendPlacements{background:#eef1e5}
+.legendPlacements h4,.dmLegend .symbolLocations ul{margin:0}
+.legendPlacements h4{margin-bottom:.4rem}
+@media(max-width:63.99rem){.dmLegend #legendResults{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:39.99rem){
+  #referenceDialog.dmLegend{padding:1rem}
+  .dmLegend #legendResults{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-height:28rem){
+  #referenceDialog.dmLegend[open]{display:block;overflow:auto}
+  .dmLegend #legendResults{overflow:visible}
+}
 
 @media (min-width:691px) and (max-width:1000px){
   .mast{gap:8px;padding-inline:12px}

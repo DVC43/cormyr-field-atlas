@@ -19,6 +19,32 @@ const prose = text => '<p class="noteText">'+linkedNotes(text,esc)+'</p>';
 const iconSize = zoom => 28*Math.sqrt(Math.min(6,Math.max(1,zoom)));
 const compareName = field => (a,b)=>a[field].localeCompare(b[field]);
 
+function placementList(places,editing){
+  const rows=places.map(p=>'<li><div><button class="backbtn detailLink" type="button" data-place="'+esc(p.id)+'">'+esc(p.name)+'</button>'+
+    (editing?'<small class="legendVisibility">'+(p.revealed?'Revealed':'DM Only')+'</small>':'')+'</div>'+
+    '<button class="btn" type="button" data-locate="'+esc(p.id)+'" aria-label="Show '+esc(p.name)+' On Map">Show On Map</button></li>');
+  return '<ul>'+rows.join('')+'</ul>';
+}
+
+function legendCard(k,i,places,filtered,expandedKey){
+  const titleId='legendKey-'+i,panelId='legendPlaces-'+i;
+  let disclosure='',panel='';
+  if(places.length){
+    const label='View Locations ('+places.length+')',list=placementList(places,true);
+    if(filtered){
+      disclosure='<details class="symbolLocations" open><summary>'+label+'</summary>'+list+'</details>';
+    }else{
+      const open=expandedKey===String(k.id);
+      disclosure='<button type="button" class="backbtn detailLink legendDisclosure" aria-controls="'+panelId+'" aria-expanded="'+open+'" data-legend-key="'+esc(k.id)+'">'+label+'</button>';
+      panel='<section class="legendPlacements symbolLocations" aria-labelledby="'+panelId+'-heading" id="'+panelId+'"'+(open?'':' hidden')+'>'+
+        '<h4 id="'+panelId+'-heading">'+esc(k.label)+' Locations</h4>'+list+'</section>';
+    }
+  }
+  return '<section class="legendCard" aria-labelledby="'+titleId+'"><header>'+image(k.icon_path,'','keyIcon')+
+    '<h3 id="'+titleId+'">'+esc(k.label)+'</h3></header>'+(k.details?prose(k.details):'')+
+    '<div class="legendActions">'+button('editType-'+i,'Edit')+button('placeType-'+i,'Place On Map')+'</div>'+disclosure+'</section>'+panel;
+}
+
 function listen(id,handler,event='click'){
   const el=$(id);
   el.addEventListener(event,async e=>{
@@ -80,6 +106,7 @@ export class MapKey {
     if(page!=='detail')this.cards.close();
     this.page=page;
     this.epoch++;
+    $('referenceDialog').classList.toggle('dmLegend',page==='legend'&&isDM());
     $('keyTitle').textContent=title;
     $('keyStatus').textContent='';
     $('keyBack').hidden=!back;
@@ -94,8 +121,8 @@ export class MapKey {
   list(){
     const filters='<label>Find A Location<input type="search" id="legendSearch" autocomplete="off" value="'+esc(this.searchText)+'"></label>'+
       (isDM()?'<label>Visibility<select id="legendVisibility"><option value="all">All Locations</option><option value="revealed">Revealed</option><option value="hidden">DM Only</option></select></label>':'');
-    this.show('legend','Map Legend','<div class="legendFilters">'+filters+'</div>'+
-      (isDM()?'<div class="btnrow">'+button('newKey','New Key Entry')+'</div>':'')+'<div id="legendResults"></div>');
+    this.show('legend','Map Legend','<div class="legendFilters">'+filters+
+      (isDM()?button('newKey','New Key Entry'):'')+'</div><div id="legendResults"></div>');
     $('legendSearch').oninput=()=>{this.searchText=$('legendSearch').value;this.legendResults()};
     if(isDM()){
       $('legendVisibility').value=this.visibility||'all';
@@ -119,14 +146,14 @@ export class MapKey {
     for(const [i,k] of this.types.entries()){
       const places=locationsByType.get(k.id)||[];
       if(filtered&&!places.length)continue;
-      const actions=editing?'<div class="btnrow legendActions">'+button('editType-'+i,'Edit Key Entry')+button('placeType-'+i,'Place On Map')+'</div>':'';
-      const rows=places.map(p=>'<li><div><button class="backbtn detailLink" type="button" data-place="'+esc(p.id)+'">'+esc(p.name)+'</button>'+
-        (editing?'<small class="legendVisibility">'+(p.revealed?'Revealed':'DM Only')+'</small>':'')+'</div>'+
-        '<button class="btn" type="button" data-locate="'+esc(p.id)+'" aria-label="Show '+esc(p.name)+' On Map">Show On Map</button></li>');
+      if(editing){
+        body+=legendCard(k,i,places,filtered,this.expandedKey);
+        continue;
+      }
       const locations=places.length?'<details class="symbolLocations" data-symbol="'+esc(k.id)+'" '+
-        (filtered?'open data-filtered':this.expanded.has(k.id)?'open':'')+'><summary>View Locations ('+places.length+')</summary><ul>'+rows.join('')+'</ul></details>':'<p class="hint">No placed locations yet.</p>';
+        (filtered?'open data-filtered':this.expanded.has(k.id)?'open':'')+'><summary>View Locations ('+places.length+')</summary>'+placementList(places,false)+'</details>':'';
       body+='<section class="keyItem">'+image(k.icon_path,'','keyIcon')+'<div><h3>'+esc(k.label)+'</h3>'+
-        (k.details?prose(k.details):'')+actions+locations+'</div></section>';
+        (k.details?prose(k.details):'')+locations+'</div></section>';
     }
     if(filtered&&!body)body='<p role="status">No matching locations.</p>';
     else if(!this.types.length)body+=prose(editing?'Add a key entry to choose its icon and location fields.':'Symbols appear here when a location is revealed on the map.');
@@ -140,11 +167,23 @@ export class MapKey {
       };
     });
     if(!editing)return;
+    for(const toggle of results.querySelectorAll('[data-legend-key]')){
+      toggle.onclick=()=>{
+        const open=toggle.getAttribute('aria-expanded')==='false';
+        const previous=results.querySelector('[data-legend-key][aria-expanded="true"]');
+        if(previous){
+          previous.setAttribute('aria-expanded','false');
+          $(previous.getAttribute('aria-controls')).hidden=true;
+        }
+        this.expandedKey=open?toggle.dataset.legendKey:null;
+        toggle.setAttribute('aria-expanded',String(open));
+        $(toggle.getAttribute('aria-controls')).hidden=!open;
+      };
+    }
     this.types.forEach((k,i)=>{
       if(filtered&&!locationsByType.has(k.id))return;
       listen('editType-'+i,()=>this.editType(k));
       listen('placeType-'+i,()=>this.choose((x,y)=>this.editPlace(k,{x,y})));
-
     });
   }
   locate(place){
