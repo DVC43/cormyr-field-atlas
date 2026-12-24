@@ -1,15 +1,19 @@
 import {db, checked} from './campaign.js';
+import {prepareImage, smallerWebP, imageExtension} from './image-optimizer.js';
+export {imageTypes} from './image-optimizer.js';
 
-export const imageTypes = 'image/png,image/jpeg,image/webp';
 const uploads = new WeakMap();
-export async function uploadImage(file) {
-  if (uploads.has(file)) return uploads.get(file);
-  const ext = {'image/png':'png','image/jpeg':'jpg','image/webp':'webp'}[file?.type];
-  if (!ext || file.size > 25*1024*1024) throw new Error('Choose a PNG, JPEG, or WebP up to 25 MB.');
-  const bitmap = await createImageBitmap(file);
-  bitmap.close();
-  const path = 'uploads/'+crypto.randomUUID()+'.'+ext;
-  checked(await db.storage.from('atlas').upload(path,file,{contentType:file.type}));
-  uploads.set(file,path);
+export function uploadImage(file) {
+  if (!uploads.has(file)) {
+    const task = upload(file).catch(error => { uploads.delete(file); throw error; });
+    uploads.set(file, task);
+  }
+  return uploads.get(file);
+}
+
+async function upload(file) {
+  const blob = await smallerWebP(file, await prepareImage(file, 25));
+  const path = 'uploads/'+crypto.randomUUID()+'.'+imageExtension(blob);
+  checked(await db.storage.from('atlas').upload(path, blob, {contentType: blob.type}));
   return path;
 }

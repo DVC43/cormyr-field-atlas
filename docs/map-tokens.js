@@ -1,6 +1,7 @@
 import {campaign,change,isDM,rows} from './campaign.js';
 import {escape,show,run,closeSettings} from './campaign-panel.js';
 import {confirmRemoval} from './removals.js';
+import {imageTypes,prepareImage,smallerWebP} from './image-optimizer.js';
 
 const $=id=>document.getElementById(id);
 const frames={
@@ -22,20 +23,29 @@ const button=(id,label,style='')=>'<button type="button" class="btn '+style+'" i
 const options=(names,selected)=>Object.entries(names).map(([id,name])=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+escape(name)+'</option>').join('');
 function badge(token){
   const f=frames[token.kind]||frames.unknown;
-  const custom=token.emblem==='custom'&&/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(token.image||'');
+  const custom=token.emblem==='custom'&&/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(token.image||'');
   const design=custom?'<image x="10" y="10" width="20" height="20" href="'+escape(token.image)+'"/>':
     symbols[token.emblem]||symbols[f.symbol];
   return '<svg viewBox="0 0 40 40" class="tokenBadge" aria-hidden="true"><path d="'+f.path+'" stroke="#fff2ce" stroke-width="4" fill="'+f.fill+'"/><path d="'+f.path+'" fill="none" stroke="'+f.rim+'" stroke-width="1.8"/><g fill="'+f.ink+'" color="'+f.ink+'">'+design+'</g></svg>';
 }
 async function emblemImage(file){
-  if(!['image/png','image/jpeg','image/webp'].includes(file?.type)||file.size>5*1024*1024)throw new Error('Choose a PNG, JPEG, or WebP up to 5 MB.');
-  const bitmap=await createImageBitmap(file);
+  const bitmap=await prepareImage(file,5);
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=64;
   try{
-    const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
     const scale=64/Math.max(bitmap.width,bitmap.height),w=bitmap.width*scale,h=bitmap.height*scale;
     canvas.getContext('2d').drawImage(bitmap,(64-w)/2,(64-h)/2,w,h);
-    return canvas.toDataURL('image/png');
   }finally{bitmap.close()}
+  const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  if(!png)throw new Error('Could not prepare this emblem image.');
+  const thumbnail=await smallerWebP(png,await createImageBitmap(canvas),true);
+  const smallest=file.size<=thumbnail.size?file:thumbnail;
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(reader.result);
+    reader.onerror=()=>reject(new Error('Could not read this emblem image.'));
+    reader.readAsDataURL(smallest);
+  });
 }
 
 export async function loadTokens(){
@@ -107,7 +117,7 @@ export class MapTokens {
       '<label>Group Type<select id="tokenKind">'+options({party:'Party',enemy:'Enemy Group',npc:'NPC Group'},t.kind)+'</select></label>'+
       '<label>Player Visibility<select id="tokenVisibility">'+options(visibilityNames,t.visibility)+'</select></label>'+
       '<label>Emblem<select aria-label="Emblem" id="tokenEmblem">'+options(emblemNames,t.emblem)+'</select></label>'+
-      '<label id="tokenFileField">Emblem Image<input id="tokenFile" type="file" accept="image/png,image/jpeg,image/webp"></label>'+
+      '<label id="tokenFileField">Emblem Image<input id="tokenFile" type="file" accept="'+imageTypes+'"></label>'+
       '<div class="tokenIdentity" id="tokenSample"></div><div class="btnrow"><button class="btn primary">'+(prior?'Save Changes':'Choose On Map')+'</button></div></form>',()=>prior?this.details(prior):this.list());
     let image=t.image;
     const fields=()=>({name:$('tokenName').value.trim(),kind:$('tokenKind').value,visibility:$('tokenVisibility').value,emblem:$('tokenEmblem').value,image:$('tokenEmblem').value==='custom'?image:null});
