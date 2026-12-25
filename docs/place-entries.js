@@ -1,7 +1,6 @@
 import {stageRowRemoval,bindImageRemoval} from './removals.js';
 import {db,checked,isDM,assetURL} from './campaign.js';
-import {escape as esc} from './campaign-panel.js';
-import {imageTypes,uploadImage} from './media.js';
+import {escape as esc,imageField,uploadFrom} from './campaign-panel.js';
 import {linkedNotes} from './links.js';
 
 export const groups={
@@ -27,11 +26,45 @@ export async function entriesFor(place){
     if(page.length<250)return entries;
   }
 }
-export function entryList(kind,entries){
+function disclosure(e,open,extra=''){
+  return '<button type="button" class="entryToggle" id="toggle-'+esc(e.id)+'" data-entry-toggle="'+esc(e.id)+'" aria-expanded="'+open+'" aria-controls="body-'+esc(e.id)+'">'+
+    '<span><span class="detailLink" data-entry-name>'+esc(titleOf(e))+'</span>'+extra+'</span></button>';
+}
+function setExpanded(toggle,open){
+  toggle.setAttribute('aria-expanded',String(open));
+  const body=$(toggle.getAttribute('aria-controls'));body.hidden=!open;
+  if(open)loadImages(body);
+}
+export function bindEntryDisclosures(root,expanded){
+  root.addEventListener('click',event=>{
+    const toggle=event.target.closest('[data-entry-toggle]');
+    if(!toggle)return;
+    const open=toggle.getAttribute('aria-expanded')!=='true';
+    setExpanded(toggle,open);
+    if(toggle.closest('.entryView')){
+      if(open)expanded.add(toggle.dataset.entryToggle);else expanded.delete(toggle.dataset.entryToggle);
+    }
+  });
+  // Reveal the invalid field before the browser tries to focus it on submit.
+  root.addEventListener('invalid',event=>{
+    const row=event.target.closest('.entryEditor');
+    const toggle=row?.querySelector('[data-entry-toggle]');
+    if(toggle)setExpanded(toggle,true);
+  },true);
+}
+export function entryList(kind,entries,expanded){
   if(!entries.length)return '';
-  return '<section><h3>'+groups[kind].title+'</h3>'+entries.map(e=>'<div class="entryItem"><button type="button" class="savedRow" data-entry="'+esc(e.id)+'"><span>'+
-    '<span class="detailLink">'+esc(titleOf(e))+'</span>'+(e.summary?'<small>'+esc(e.summary)+'</small>':'')+'</span>'+(isDM()&&!e.revealed?'<small>DM Only</small>':'')+'</button>'+
-    (isDM()?'<button type="button" class="btn" data-edit-entry="'+esc(e.id)+'" aria-label="Edit '+esc(titleOf(e))+'">Edit</button>':'')+'</div>').join('')+'</section>';
+  const group=groups[kind];
+  return '<section><h3>'+group.title+'</h3>'+entries.map(e=>{
+    const open=expanded.has(e.id),name=titleOf(e);
+    const extra=(e.summary?'<small>'+esc(group.summary)+' · '+esc(e.summary)+'</small>':'')+(isDM()&&!e.revealed?'<small>DM Only</small>':'');
+    return '<div class="entryView"><div class="entryHeading">'+disclosure(e,open,extra)+
+      (isDM()?'<button type="button" class="btn" data-edit-entry="'+esc(e.id)+'" aria-label="Edit '+esc(name)+'">Edit</button>':'')+'</div>'+
+      '<div class="entryContent" id="body-'+esc(e.id)+'"'+(open?'':' hidden')+'>'+
+      photo(e.portrait_path,name+(kind==='npcs'?' portrait':' image'))+
+      (e.details?'<p class="noteText">'+linkedNotes(e.details,esc)+'</p>':'')+offerings(group,e.offerings)+
+      (!e.portrait_path&&!e.details&&!e.offerings?.length?'<p class="hint">No additional details.</p>':'')+'</div></div>';
+  }).join('')+'</section>';
 }
 const categoryNames={Goods:'Goods',Service:'Services',Food:'Food',Drink:'Drinks',Special:'Specials',Room:'Rooms',Meal:'Meals'};
 const categoryName=c=>Object.hasOwn(categoryNames,c)?categoryNames[c]:c||'Other offerings';
@@ -42,7 +75,7 @@ function offerRow(o){
 }
 function editOffer(group,list,row){
   const dialog=$('offerDialog'),form=$('offerForm');
-  let target=row,returnFocus=row?.querySelector('[data-action="editOffer"]')||list.nextElementSibling;
+  let target=row,returnFocus=row?.querySelector('[data-action="editOffer"]')||list.parentElement.querySelector('[data-action="addOffer"]');
   dialog.onclose=()=>{if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true})};
   function render(){
     const o=target?JSON.parse(target.dataset.offer):{};
@@ -78,17 +111,18 @@ export function entryFields(kind,e){
   const group=groups[kind];
   return '<div class="entryFields">'+field('Name','name',e.name,500)+field(group.summary,'summary',e.summary,500)+textArea('Details','details',e.details,15000)+
     '<label class="inlineCheck"><input type="checkbox" data-reveal '+(e.revealed?'checked':'')+'>Reveal This '+group.one+' To Players</label>'+
-    '<label>'+(kind==='npcs'?'Portrait':'Establishment Image')+'<input type="file" data-upload accept="'+imageTypes+'"></label>'+
+    imageField('portrait-'+e.id,kind==='npcs'?'Portrait':'Establishment Image')+
     (e.portrait_path?'<label class="inlineCheck"><input type="checkbox" data-clear-image>Remove Current Image</label>':'')+
-    '<h4>'+esc(group.list)+'</h4><div class="offerEditors">'+(e.offerings||[]).map(offerRow).join('')+'</div>'+button('addOffer','Add Item Or Service')+'</div>';
+    '<div class="entryHeading"><h4>'+esc(group.list)+'</h4>'+button('addOffer','Add Item Or Service')+'</div>'+
+    '<div class="offerEditors">'+(e.offerings||[]).map(offerRow).join('')+'</div></div>';
 }
 function entryEditor(kind,e){
-  return '<details class="entryEditor" data-id="'+esc(e.id)+'" data-kind="'+kind+'" '+(e.new?'open':'')+'><summary>'+esc(titleOf(e))+'</summary>'+
-    entryFields(kind,e)+button('removeEntry','Remove '+groups[kind].one)+'</details>';
+  return '<div class="entryEditor" data-id="'+esc(e.id)+'" data-kind="'+kind+'"><div class="entryHeading">'+disclosure(e,Boolean(e.new))+
+    button('removeEntry','Remove '+groups[kind].one)+'</div><div id="body-'+esc(e.id)+'"'+(e.new?'':' hidden')+'>'+entryFields(kind,e)+'</div></div>';
 }
 export function editEntries(kind,entries){
-  return '<section data-edit-group="'+kind+'"><h3>'+groups[kind].title+'</h3><div class="entryEditors">'+entries.map(e=>entryEditor(kind,e)).join('')+'</div>'+
-    button('addEntry','Add '+groups[kind].one)+'</section>';
+  return '<section data-edit-group="'+kind+'"><div class="entryHeading"><h3>'+groups[kind].title+'</h3>'+button('addEntry','Add '+groups[kind].one)+'</div>'+
+    '<div class="entryEditors">'+entries.map(e=>entryEditor(kind,e)).join('')+'</div></section>';
 }
 export function bindEntryEditors(form){
   form.querySelectorAll('[data-clear-image]').forEach(box=>bindImageRemoval(box,box.closest('.entryEditor').querySelector('[data-upload]')));
@@ -107,12 +141,12 @@ export function bindEntryEditors(form){
         const offer=control.closest('[data-offer]');
         stageRowRemoval(offer,JSON.parse(offer.dataset.offer).name,control);break;
       }
-      case 'removeEntry':stageRowRemoval(row,row.querySelector('summary').textContent,control);break;
+      case 'removeEntry':stageRowRemoval(row,row.querySelector('[data-entry-name]').textContent,control);break;
     }
   });
   form.addEventListener('input',event=>{
     if(!event.target.matches('.entryFields > label > [data-field="name"]'))return;
-    const row=event.target.closest('.entryEditor'),summary=row.querySelector('summary');
+    const row=event.target.closest('.entryEditor'),summary=row.querySelector('[data-entry-name]');
     if(summary)summary.textContent=titleOf({kind:row.dataset.kind,name:event.target.value.trim()});
   });
 }
@@ -122,7 +156,7 @@ export async function readEntry(row,prior){
     offerings:[...row.querySelectorAll('[data-offer]')].map(el=>JSON.parse(el.dataset.offer))};
   if(!entry.name&&!prior)throw new Error('Enter a name for each new '+groups[row.dataset.kind].one+'.');
   const clear=row.querySelector('[data-clear-image]')?.checked,file=row.querySelector('[data-upload]').files[0];
-  entry.portrait_path=clear?null:file?await uploadImage(file):prior?.portrait_path??null;
+  entry.portrait_path=clear?null:file?await uploadFrom(row.querySelector('[data-upload]')):prior?.portrait_path??null;
   return entry;
 }
 export async function readEntries(section,existing){
@@ -135,6 +169,8 @@ export function photo(path,label){
 }
 export function loadImages(root){
   for(const img of root.querySelectorAll('[data-media]')){
+    if(img.dataset.requested||img.closest('[hidden]'))continue;
+    img.dataset.requested='1';
     assetURL(img.dataset.media).then(url=>{if(img.isConnected)img.src=url}).catch(()=>{if(img.isConnected)img.alt+=' (image unavailable)'});
   }
 }
@@ -151,14 +187,12 @@ function offerings(group,rows){
     }).join('')+'</ul></section>';
   }).join('');
 }
-export class EntryDetails {
+export class PhotoViewer {
   constructor(){
-    this.dialog=$('entryDialog');this.viewer=$('photoDialog');this.frame=$('photoFrame');this.img=$('enlargedImage');
-    $('entryClose').onclick=()=>this.dialog.close();
+    this.viewer=$('photoDialog');this.frame=$('photoFrame');this.img=$('enlargedImage');
     $('photoClose').onclick=()=>this.viewer.close();
     this.viewer.onclose=()=>{if(!this.viewer.open){this.img.removeAttribute('src');this.path=null}};
-    this.dialog.onclose=()=>{if(!this.dialog.open){this.entryId=null;if(this.viewer.open)this.viewer.close()}};
-    for(const root of [$('referenceContent'),$('entryBody')])root.addEventListener('click',e=>{
+    $('referenceContent').addEventListener('click',e=>{
       const btn=e.target.closest('[data-photo]');
       if(btn)this.openPhoto(btn.dataset.photo,btn.querySelector('img').alt);
     });
@@ -189,23 +223,8 @@ export class EntryDetails {
     $('photoTitle').textContent=label;this.img.alt=label;this.img.removeAttribute('src');this.viewer.showModal();
     source.then(url=>{if(this.path===path&&this.viewer.open)this.img.src=url}).catch(()=>{if(this.path===path)this.img.alt=label+' (image unavailable)'});
   }
-  open(entry){
-    this.entryId=entry.id;const group=groups[entry.kind],name=titleOf(entry);
-    $('entryTitle').textContent=name;
-    $('entryBody').innerHTML=(entry.summary?'<p><strong>'+esc(group.summary)+'</strong> · '+esc(entry.summary)+'</p>':'')+
-      photo(entry.portrait_path,name+(entry.kind==='npcs'?' portrait':' image'))+
-      (entry.details?'<p class="noteText">'+linkedNotes(entry.details,esc)+'</p>':'')+offerings(group,entry.offerings);
-    loadImages($('entryBody'));
-    if(!this.dialog.open)this.dialog.showModal();
-  }
   sync(entries,placePhoto){
-    let active;
-    if(this.dialog.open){
-      active=entries.find(e=>e.id===this.entryId);
-      if(!active){this.close();return}
-      this.open(active);
-    }
-    if(this.viewer.open&&this.path!==(active?active.portrait_path:placePhoto))this.viewer.close();
+    if(this.viewer.open&&this.path!==placePhoto&&!entries.some(e=>e.portrait_path===this.path))this.close();
   }
-  close(){if(this.viewer.open)this.viewer.close();if(this.dialog.open)this.dialog.close()}
+  close(){if(this.viewer.open)this.viewer.close()}
 }

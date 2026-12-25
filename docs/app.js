@@ -9,7 +9,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {linkedNotes} from './links.js';
-import {MapKey} from './map-key.js?v=2842065d2139';
+import {MapKey} from './map-key.js?v=74b4b39a2e27';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -523,7 +523,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[da
  if(btn.closest('.atlasHelp'))return;
  if(act==='crest'){
    const src='./assets/cormyr-crest-full.webp?v=b930f3538347';
-   mapKey.cards.openPhoto(src,'Crest of Cormyr',Promise.resolve(src));
+   mapKey.photos.openPhoto(src,'Crest of Cormyr',Promise.resolve(src));
    $('photoDialog').addEventListener('close',()=>panel.querySelector('[data-act="crest"]')?.focus({preventScroll:true}),{once:true});
    return;
  }

@@ -1,7 +1,7 @@
 import {campaign,change,isDM,rows} from './campaign.js';
-import {escape,show,run,closeSettings} from './campaign-panel.js';
+import {escape,show,run,closeSettings,imageField} from './campaign-panel.js';
 import {confirmRemoval} from './removals.js';
-import {imageTypes,prepareImage,smallerWebP} from './image-optimizer.js';
+import {prepareImage,smallerWebP} from './image-optimizer.js';
 
 const $=id=>document.getElementById(id);
 const frames={
@@ -28,7 +28,7 @@ function badge(token){
     symbols[token.emblem]||symbols[f.symbol];
   return '<svg viewBox="0 0 40 40" class="tokenBadge" aria-hidden="true"><path d="'+f.path+'" stroke="#fff2ce" stroke-width="4" fill="'+f.fill+'"/><path d="'+f.path+'" fill="none" stroke="'+f.rim+'" stroke-width="1.8"/><g fill="'+f.ink+'" color="'+f.ink+'">'+design+'</g></svg>';
 }
-async function emblemImage(file){
+async function emblemImage(file,format){
   const bitmap=await prepareImage(file,5);
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=64;
@@ -38,7 +38,7 @@ async function emblemImage(file){
   }finally{bitmap.close()}
   const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
   if(!png)throw new Error('Could not prepare this emblem image.');
-  const thumbnail=await smallerWebP(png,await createImageBitmap(canvas),{fromCanvas:true});
+  const thumbnail=await smallerWebP(png,await createImageBitmap(canvas),{fromCanvas:true,photo:format==='relief'});
   const smallest=file.size<=thumbnail.size?file:thumbnail;
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();
@@ -117,24 +117,35 @@ export class MapTokens {
       '<label>Group Type<select id="tokenKind">'+options({party:'Party',enemy:'Enemy Group',npc:'NPC Group'},t.kind)+'</select></label>'+
       '<label>Player Visibility<select id="tokenVisibility">'+options(visibilityNames,t.visibility)+'</select></label>'+
       '<label>Emblem<select aria-label="Emblem" id="tokenEmblem">'+options(emblemNames,t.emblem)+'</select></label>'+
-      '<label id="tokenFileField">Emblem Image<input id="tokenFile" type="file" accept="'+imageTypes+'"></label>'+
+      '<fieldset class="fieldGroup" id="tokenFileField">'+imageField('tokenFile','Emblem Image',{emblem:true})+'</fieldset>'+
       '<div class="tokenIdentity" id="tokenSample"></div><div class="btnrow"><button class="btn primary">'+(prior?'Save Changes':'Choose On Map')+'</button></div></form>',()=>prior?this.details(prior):this.list());
     let image=t.image;
     const fields=()=>({name:$('tokenName').value.trim(),kind:$('tokenKind').value,visibility:$('tokenVisibility').value,emblem:$('tokenEmblem').value,image:$('tokenEmblem').value==='custom'?image:null});
-    const sample=()=>{$('tokenSample').innerHTML=badge(fields());$('tokenFileField').hidden=$('tokenEmblem').value!=='custom'};
+    const sample=()=>{
+      $('tokenSample').innerHTML=badge(fields());
+      $('tokenFileField').disabled=$('tokenFileField').hidden=$('tokenEmblem').value!=='custom';
+    };
     let pickedVisibility=Boolean(prior||draft);
     $('tokenVisibility').onchange=()=>{pickedVisibility=true};
     $('tokenKind').onchange=()=>{if(!pickedVisibility)$('tokenVisibility').value=$('tokenKind').value==='party'?'revealed':'hidden';sample()};
     $('tokenEmblem').onchange=sample;sample();
-    const fileInput=$('tokenFile');let loading=Promise.resolve();
+    const fileInput=$('tokenFile'),format=$('tokenFileFormat');
+    let loading=Promise.resolve(),revision=0;
     fileInput.onchange=()=>{
-      const file=fileInput.files[0];if(!file)return;
-      loading=emblemImage(file).then(result=>{
-        if(fileInput.isConnected&&fileInput.files[0]===file){image=result;fileInput.setCustomValidity('');sample()}
-      }).catch(err=>{if(fileInput.isConnected&&fileInput.files[0]===file){image=null;fileInput.setCustomValidity(err.message);fileInput.reportValidity()}});
+      revision++;loading=Promise.resolve();fileInput.setCustomValidity('');
+      image=fileInput.files.length?null:t.image;sample();
+    };
+    format.onchange=()=>{
+      const current=++revision,file=fileInput.files[0];
+      image=null;fileInput.setCustomValidity('');sample();
+      loading=file&&format.value?emblemImage(file,format.value).then(result=>{
+        if(fileInput.isConnected&&current===revision){image=result;sample()}
+      }).catch(err=>{
+        if(fileInput.isConnected&&current===revision){fileInput.setCustomValidity(err.message);fileInput.reportValidity()}
+      }):Promise.resolve();
     };
     run('tokenForm',async()=>{
-      await loading;if(!fileInput.isConnected)return;
+      const current=revision;await loading;if(!fileInput.isConnected||current!==revision)return;
       const data=fields();
       if(!data.name)throw new Error('Enter a group name.');
       if(data.emblem==='custom'&&!data.image)throw new Error('Choose an emblem image.');

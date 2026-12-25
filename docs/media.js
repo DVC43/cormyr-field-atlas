@@ -5,7 +5,8 @@ export {imageTypes} from './image-optimizer.js';
 const uploads = new WeakMap();
 const storageLimitMiB = 25;
 
-export function uploadImage(file, kind = 'image') {
+export function uploadImage(file, kind) {
+  if (kind !== 'relief' && kind !== 'lettering') throw new Error('Select a file format for the image.');
   let variants = uploads.get(file);
   if (!variants) {
     variants = new Map();
@@ -19,11 +20,10 @@ export function uploadImage(file, kind = 'image') {
 }
 
 async function upload(file, kind) {
-  const isLayer = kind === 'relief' || kind === 'lettering';
-  const bitmap = await prepareImage(file, isLayer ? 128 : storageLimitMiB);
+  const bitmap = await prepareImage(file, 128);
   const blob = await smallerWebP(file, bitmap, {photo: kind === 'relief'});
   if (blob.size > storageLimitMiB * 1024 * 1024) {
-    throw new Error('This layer still exceeds the 25 MiB storage limit. Choose a smaller source or export a smaller file at the same dimensions.');
+    throw new Error('This image still exceeds the 25 MiB storage limit. Choose a smaller source or export a smaller file at the same dimensions.');
   }
   const path = 'uploads/'+crypto.randomUUID()+'.'+imageExtension(blob);
   checked(await db.storage.from('atlas').upload(path, blob, {contentType: blob.type}));
