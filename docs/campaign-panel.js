@@ -10,6 +10,34 @@ export function helpInfo(id,label,text){
   return '<span class="atlasHelp"><button type="button" aria-label="'+escape(label)+'" aria-describedby="'+id+'">'+window.atlasIcon('info')+
     '</button><span class="atlasTip" role="tooltip" id="'+id+'" hidden>'+escape(text)+'</span></span>';
 }
+// Each upload has its own format. Optional replacements keep their controls tucked away until selected.
+export function imageField(id,label,{required=false,emblem=false}={}){
+  const note=emblem?'The atlas compares a 64-pixel badge with the original and keeps the smaller file.':
+    'Both keep the original dimensions and use the original file when it is smaller.';
+  const tip=helpInfo(id+'Tip','About File Format','WebP Lossy uses Photo quality 75 for painted artwork and photos. WebP Lossless preserves lettering and fine lines. '+note);
+  return '<div class="imageUpload"><label>'+escape(label)+'<input type="file" id="'+id+'" data-upload accept="'+imageTypes+'" '+(required?'required':'')+'></label>'+
+    (required?'':'<button type="button" class="btn" data-undo-upload hidden>Undo Replacement</button>')+
+    '<div data-format-field'+(required?'':' hidden')+'><div class="helpLine"><label for="'+id+'Format">File Format</label>'+tip+'</div>'+
+    '<select id="'+id+'Format" data-format required'+(required?'':' disabled')+'><option value="">Select File Format</option>'+
+    '<option value="relief">WebP Lossy</option><option value="lettering">WebP Lossless</option></select></div></div>';
+}
+document.addEventListener('change',e=>{
+  if(!e.target.matches('.imageUpload [data-upload]'))return;
+  const file=e.target,group=file.closest('.imageUpload'),undo=group.querySelector('[data-undo-upload]');
+  if(!undo)return;
+  const pending=Boolean(file.files.length),format=group.querySelector('[data-format]');
+  undo.hidden=!pending;group.querySelector('[data-format-field]').hidden=!pending;
+  format.disabled=!pending;format.value='';
+});
+document.addEventListener('click',e=>{
+  const undo=e.target.closest('[data-undo-upload]');
+  if(!undo)return;
+  const file=undo.closest('.imageUpload').querySelector('[data-upload]');
+  file.value='';file.dispatchEvent(new Event('change',{bubbles:true}));file.focus();
+});
+export function uploadFrom(input){
+  return uploadImage(input.files[0],input.closest('.imageUpload').querySelector('[data-format]').value);
+}
 export function closeHelpTip(){
   const tip=document.querySelector('.atlasTip:not([hidden])');
   if(tip)tip.hidden=true;
@@ -159,13 +187,7 @@ function artEdit(art,api){
   const coords=[['x','Left Offset (%)',0,-100,100],['y','Top Offset (%)',0,-100,100],['width','Width (%)',100,.1,300],['height','Height (%)',100,.1,300],['opacity','Opacity (%)',100,0,100]];
   const back=()=>artList(api);
   const remove=art?btn('deleteArt',art.deleting?'Finish Removing Artwork':'Delete Artwork'):'';
-  const formatHelp=helpInfo('layerFormatTip','About File Format',
-    'WebP Lossy uses Photo quality 75 for relief and painted base maps. WebP Lossless preserves lettering and fine lines. Both keep the original dimensions and use the original file when it is smaller.');
-  const layerKind='<div id="layerKindField"'+(art?' hidden':'')+'><div class="helpLine"><label for="layerKind">File Format</label>'+formatHelp+'</div>'+
-    '<select id="layerKind"'+(art?' disabled':' required')+'><option value="">Select File Format</option>'+
-    '<option value="relief">WebP Lossy</option><option value="lettering">WebP Lossless</option></select></div>';
-  const form='<form id="artForm">'+field('artName','Layer Name',art?.name||'')+'<label>'+(art?'Replace Image (Optional)':'Image File')+
-    '<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>'+layerKind+
+  const form='<form id="artForm">'+field('artName','Layer Name',art?.name||'')+imageField('imageFile',art?'Replace Image (Optional)':'Image File',{required:!art})+
     '<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+
     check('artRevealed','Available In Player View',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save Artwork</button>'+remove+'</div></form>';
   show(art?'Edit Artwork':'Add Map Layers',art?.deleting?remove:form,back);
@@ -179,18 +201,6 @@ function artEdit(art,api){
     await change('atlas_artwork',{},art,true);await api.refresh();artList(api);status('Artwork removed.');
   });
   if(art?.deleting)return;
-  if(art){
-    const file=$('imageFile'),undo=document.createElement('button');
-    undo.type='button';undo.className='btn';undo.textContent='Undo Replacement';undo.hidden=true;
-    file.closest('label').after(undo);
-    const syncReplacement=()=>{
-      const replacing=Boolean(file.files.length);
-      undo.hidden=!replacing;$('layerKindField').hidden=!replacing;
-      $('layerKind').disabled=!replacing;$('layerKind').required=replacing;$('layerKind').value='';
-    };
-    file.onchange=syncReplacement;
-    undo.onclick=()=>{file.value='';syncReplacement();file.focus()};
-  }
   run('artForm',async()=>{
     const fields={name:$('artName').value.trim(),revealed:$('artRevealed').checked};
     for(const [k] of coords)fields[k]=Number($('art-'+k).value)/(k==='opacity'?100:1);
@@ -200,7 +210,7 @@ function artEdit(art,api){
       detail:'Saving this layer will delete its previous uploaded image and display '+file.name+' in its place.'}))return;
     if(file){
       status('Preparing and uploading layer…');
-      fields.path=await uploadImage(file,$('layerKind').value);
+      fields.path=await uploadFrom($('imageFile'));
     }
     if(!art)fields.id=crypto.randomUUID();
     await change('atlas_artwork',fields,art);

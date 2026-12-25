@@ -44,6 +44,11 @@ export function bindImageRemoval(checkbox,upload){
   const undo=document.createElement('button');
   undo.type='button';undo.className='btn';undo.textContent='Undo Image Removal';undo.hidden=true;
   checkbox.closest('label').after(undo);
-  checkbox.onchange=()=>{undo.hidden=!checkbox.checked;upload.disabled=checkbox.checked};
+  const group=upload.closest('.imageUpload'),format=group.querySelector('[data-format]');
+  checkbox.onchange=()=>{
+    undo.hidden=!checkbox.checked;
+    upload.disabled=group.hidden=checkbox.checked;
+    format.disabled=checkbox.checked||!upload.files.length;
+  };
   undo.onclick=()=>{checkbox.checked=false;checkbox.onchange();checkbox.focus()};
 }

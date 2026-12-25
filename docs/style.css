@@ -108,18 +108,29 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .journalVisibility{display:inline-flex;align-items:center;gap:5px;min-height:36px;flex:none;cursor:pointer;color:var(--green);font:600 12px/1.2 var(--sans)}
 .journalVisibility input{margin:0;accent-color:var(--green)}
 
-.symbolLocations summary,.entryEditor summary{cursor:pointer;font-weight:600;padding:.5rem 0}
+.symbolLocations summary{cursor:pointer;font-weight:600;padding:.5rem 0}
 #referenceContent .keyItem>div{flex:1;min-width:0}
 .symbolLocations ul,.offerList{list-style:none;padding:0}
 .symbolLocations li{display:flex;align-items:center;gap:.6rem;justify-content:space-between;border-top:1px solid var(--line);padding:.35rem 0}
 .symbolLocations .backbtn{text-align:start;overflow-wrap:anywhere}
 .symbolLocations .btn{flex:none}
-.entryEditor{margin:.4rem 0;border-top:1px solid var(--line)}
+#referenceContent .fieldChecks{display:flex;flex-wrap:wrap;gap:.35rem 1rem}
+#referenceContent .fieldChecks label{margin:0}
+:is(#campaignBody,#referenceContent) fieldset.fieldGroup{min-inline-size:0;border:0;padding:0;margin:0}
+.entryHeading{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.entryHeading>:is(h3,h4){margin:.5rem 0}
+.entryHeading>.btn{flex:none}
+.entryEditor,.entryView{border-top:1px solid var(--line);padding:.35rem 0}
+.entryToggle{display:flex;align-items:baseline;gap:.45rem;min-width:0;flex:1;padding:.5rem 0;text-align:start;overflow-wrap:anywhere}
+.entryToggle::before{content:"";flex:none;border-block:.3em solid transparent;border-inline-start:.45em solid currentColor}
+.entryToggle[aria-expanded=true]::before{transform:rotate(90deg)}
+.entryToggle small{display:block;color:var(--muted)}
+.entryContent{padding:.25rem .2rem .65rem 1rem}
 .entryFields{padding:.3rem .2rem .75rem}.entryFields>label{display:block;margin:.5rem 0}
-.entryFields h4,.offerList p{margin:.4rem 0}
-.entryItem,.offerRow{display:flex;align-items:center;gap:.5rem}
-.entryItem>.savedRow,.offerRow>.savedRow{flex:1;min-width:0}
-#entryBody .offeringGroup h3{color:var(--green)}
+.offerList p{margin:.4rem 0}
+.offerRow{display:flex;align-items:center;gap:.5rem}
+.offerRow>.savedRow{flex:1;min-width:0}
+.entryContent .offeringGroup h3{color:var(--green)}
 #offerForm .btnrow{flex-wrap:wrap;overflow:visible}
 #offerForm .btnrow>.btn{white-space:normal}
 #offerForm{padding:0}
@@ -128,9 +139,8 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .offerList li{padding:.5rem 0;border-bottom:1px solid var(--line)}
 .offerList small{display:block}
 .photoButton{padding:0;cursor:zoom-in;max-width:100%;display:block}
-#entryBody .keyPhoto{display:block;max-width:100%;max-height:48vh;object-fit:contain}
 #photoDialog{width:min(95vw,70rem);max-height:94dvh}
-#photoTitle,#entryTitle{overflow-wrap:anywhere}
+#photoTitle{overflow-wrap:anywhere}
 #photoFrame{overflow:auto;height:60dvh;margin-top:.7rem;background:#e6e6d8;overscroll-behavior:contain}
 #enlargedImage{display:block;margin-inline:auto;max-width:none;height:auto;user-select:none}
 
