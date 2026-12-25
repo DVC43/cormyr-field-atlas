@@ -7,7 +7,7 @@ create table if not exists public.atlas_group_tokens (
   kind text not null check (kind in ('party','enemy','npc')),
   visibility text not null check (visibility in ('hidden','unidentified','revealed')),
   emblem text not null default 'default' check (emblem in ('default','star','blades','pennant','wolf','hand','custom')),
-  image text check (length(image) <= 32000 and image ~ '^data:image/png;base64,[A-Za-z0-9+/]+={0,2}$'),
+  image text check (length(image) <= 32000 and image ~ '^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$'),
   check ((emblem = 'custom') = (image is not null)),
   x double precision not null check (x between 0 and 1),
   y double precision not null check (y between 0 and 1),
