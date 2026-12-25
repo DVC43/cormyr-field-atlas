@@ -118,7 +118,7 @@ export class MapTokens {
       '<label>Player Visibility<select id="tokenVisibility">'+options(visibilityNames,t.visibility)+'</select></label>'+
       '<label>Emblem<select aria-label="Emblem" id="tokenEmblem">'+options(emblemNames,t.emblem)+'</select></label>'+
       '<fieldset class="fieldGroup" id="tokenFileField">'+imageField('tokenFile','Emblem Image',{emblem:true})+'</fieldset>'+
-      '<div class="tokenIdentity" id="tokenSample"></div><div class="btnrow"><button class="btn primary">'+(prior?'Save Changes':'Choose On Map')+'</button></div></form>',()=>prior?this.details(prior):this.list());
+      '<div class="tokenIdentity" id="tokenSample"></div><div class="btnrow"><button class="btn primary">'+(prior?'Save Changes':'Place On Map')+'</button></div></form>',()=>prior?this.details(prior):this.list());
     let image=t.image;
     const fields=()=>({name:$('tokenName').value.trim(),kind:$('tokenKind').value,visibility:$('tokenVisibility').value,emblem:$('tokenEmblem').value,image:$('tokenEmblem').value==='custom'?image:null});
     const sample=()=>{
