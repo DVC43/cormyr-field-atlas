@@ -9,7 +9,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {linkedNotes} from './links.js';
-import {MapKey} from './map-key.js?v=2ba78c3b0be7';
+import {MapKey} from './map-key.js?v=2842065d2139';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -359,7 +359,7 @@ function routeFields(route){
  return html;
 }
 function currentMap(){
- const art=view?.overlays.find(a=>view.layers[a.id]&&a.opacity>0);
+ const art=view?.baseArtwork;
  return {art,map:campaign.mapSettings};
 }
 function applyMap(){
@@ -483,10 +483,10 @@ function syncDraft(){
  if(screen==='route'&&$('pace'))draft.pace=$('pace').value;
 }
 function detail(type,id,locate=false){if(tokenJourney?.routeId!==id)tokenJourney=null;workspace=type;screen='detail';selected={type,id};action=null;draft=null;if(locate&&!hiddenJournalIds.has(id))centerItem();renderPanel();invalidate(false)}
-function centerItem(){const item=getSelected();if(!item||selected.type==='notes')return;if(selected.type==='markers'){view.cam.x=item.point[0];view.cam.y=item.point[1];view.cam.zoom=view.limitZoom(Math.max(2,view.cam.zoom))}
+function centerItem(){const item=getSelected();if(!item||selected.type==='notes')return;if(selected.type==='markers'){view.centerOn(...item.point,Math.max(2,view.cam.zoom))}
  else{let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
  for(const [x,y] of sampledPath(item,false,world)){xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y)}
- view.cam.x=(xmax+xmin)/2;view.cam.y=(ymax+ymin)/2;view.cam.zoom=view.limitZoom(clamp(.73*Math.min(view.w/Math.max(20,xmax-xmin),view.h/Math.max(20,ymax-ymin))/view.scaleBase,.55,9))}invalidate()}
+ view.centerOn((xmax+xmin)/2,(ymax+ymin)/2,clamp(.73*Math.min(view.w/Math.max(20,xmax-xmin),view.h/Math.max(20,ymax-ymin))/view.scaleBase,.55,9))}invalidate()}
 // Start editors without rendering until their draft exists.
 function start(type,item=null){
  if(type==='route'&&!item&&!campaign.modes.length){notify('The DM can add a travel mode in Campaign → Travel Settings.');return}
@@ -791,7 +791,7 @@ const mapKey=new MapKey({
   planFrom:p=>openTripPlanner('place-'+p.id),
   refresh:refreshCampaign, notify, loadIcon:path=>loadArt(path,''), redraw:()=>invalidate(false),
   choosePoint(){setScreen('atlas');action='keyPlace';updatePrompt();mobilePanel(false);canvas.focus()},
-  locate(p){view.cam.x=p.x*world.w;view.cam.y=p.y*world.h;view.cam.zoom=view.limitZoom(Math.max(2,view.cam.zoom));mobilePanel(false);invalidate()}
+  locate(p){view.centerOn(p.x*world.w,p.y*world.h,Math.max(2,view.cam.zoom));mobilePanel(false);invalidate()}
 });
 function tokenTarget(sx,sy){
  const p=view.worldAt(sx,sy);
@@ -821,7 +821,7 @@ async function moveJourneyToken(btn){
 const tokens=new MapTokens({
  planFrom:(t,back)=>openTripPlanner('token-'+t.id,back),
  refresh:refreshCampaign,redraw:()=>invalidate(false),notify,
- locate(t){view.cam.x=t.x*world.w;view.cam.y=t.y*world.h;mobilePanel(false);invalidate()},
+ locate(t){view.centerOn(t.x*world.w,t.y*world.h);mobilePanel(false);invalidate()},
  choose(t){mapControls.interrupted();setScreen('atlas');tokens.picking=t;action='tokenPick';updatePrompt();mobilePanel(false);canvas.focus()},
  endPick(){action=null;updatePrompt()},
  plan(t,target){

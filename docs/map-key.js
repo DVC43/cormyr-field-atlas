@@ -15,8 +15,8 @@ const check = (id,label,on) => '<label class="inlineCheck"><input type="checkbox
 const fileInput = (id,label,required=false) => '<label>'+label+'<input id="'+id+'" type="file" accept="'+imageTypes+'" '+(required?'required':'')+'></label>';
 const image = (path,label,css) => path?'<img data-media="'+esc(path)+'" class="'+css+'" alt="'+esc(label)+'">':'';
 const prose = text => '<p class="noteText">'+linkedNotes(text,esc)+'</p>';
-// Screen pixels. Preserve the overview and let symbols grow through 6× zoom.
-const iconSize = zoom => 28*Math.sqrt(Math.min(6,Math.max(1,zoom)));
+// Longest side in screen pixels, with gradual growth from 1× through 6× zoom.
+const iconSize = zoom => 36.4*Math.sqrt(Math.min(6,Math.max(1,zoom)));
 const compareName = field => (a,b)=>a[field].localeCompare(b[field]);
 
 function placementList(places,editing){
