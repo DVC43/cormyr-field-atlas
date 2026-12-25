@@ -11,11 +11,13 @@ export function helpInfo(id,label,text){
     '</button><span class="atlasTip" role="tooltip" id="'+id+'" hidden>'+escape(text)+'</span></span>';
 }
 // Each upload has its own format. Optional replacements keep their controls tucked away until selected.
-export function imageField(id,label,{required=false,emblem=false}={}){
+export function imageField(id,label,{required=false,emblem=false,labelTip=''}={}){
   const note=emblem?'The atlas compares a 64-pixel badge with the original and keeps the smaller file.':
     'Both keep the original dimensions and use the original file when it is smaller.';
   const tip=helpInfo(id+'Tip','About File Format','WebP Lossy uses Photo quality 75 for painted artwork and photos. WebP Lossless preserves lettering and fine lines. '+note);
-  return '<div class="imageUpload"><label>'+escape(label)+'<input type="file" id="'+id+'" data-upload accept="'+imageTypes+'" '+(required?'required':'')+'></label>'+
+  const caption='<label for="'+id+'">'+escape(label)+'</label>';
+  return '<div class="imageUpload">'+(labelTip?'<div class="helpLine">'+caption+helpInfo(id+'LabelTip','About '+label,labelTip)+'</div>':caption)+
+    '<input type="file" id="'+id+'" data-upload accept="'+imageTypes+'" '+(required?'required':'')+'>'+
     (required?'':'<button type="button" class="btn" data-undo-upload hidden>Undo Replacement</button>')+
     '<div data-format-field'+(required?'':' hidden')+'><div class="helpLine"><label for="'+id+'Format">File Format</label>'+tip+'</div>'+
     '<select id="'+id+'Format" data-format required'+(required?'':' disabled')+'><option value="">Select File Format</option>'+
