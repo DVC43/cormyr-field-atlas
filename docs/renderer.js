@@ -1,5 +1,11 @@
 import {clamp} from './world.js';
 
+function boundedCenter(value, start, end, viewportSpan) {
+  if (viewportSpan >= end - start) return (start + end) / 2;
+  const half = viewportSpan / 2;
+  return clamp(value, start + half, end - half);
+}
+
 export class MapRenderer {
   constructor(canvas, world) {
     this.canvas = canvas;
@@ -37,16 +43,18 @@ export class MapRenderer {
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     this.scaleBase = Math.min(w / this.world.w, h / this.world.h);
+    this.centerOn(this.cam.x, this.cam.y);
   }
 
   home(fill = false) {
     const {w, h} = this.world;
     const fillZoom = Math.max(this.w / w, this.h / h) / this.scaleBase;
-    this.cam = {x: w / 2, y: h / 2, zoom: this.limitZoom(fill ? clamp(fillZoom, 1, 2.8) : 0.96)};
+    const [left, top, right, bottom] = this.mapBounds;
+    this.centerOn((left + right) / 2, (top + bottom) / 2, fill ? clamp(fillZoom, 1, 2.8) : 0.96);
   }
 
   limitZoom(value){return clamp(value,this.minZoom,this.maxZoom)}
-  setLimits(min,max){this.minZoom=min;this.maxZoom=max;this.cam.zoom=this.limitZoom(this.cam.zoom)}
+  setLimits(min,max){this.minZoom=min;this.maxZoom=max;this.centerOn(this.cam.x,this.cam.y)}
 
   get scale() {
     return this.scaleBase * this.cam.zoom;
@@ -64,18 +72,42 @@ export class MapRenderer {
     return this.world.inside(x, y);
   }
 
-  pan(dx, dy) {
+  get baseArtwork() {
+    return this.overlays.find(art => this.layers[art.id] && art.opacity > 0);
+  }
+
+  get mapBounds() {
     const {w, h} = this.world;
-    this.cam.x = clamp(this.cam.x - dx / this.scale, -w * .12, w * 1.12);
-    this.cam.y = clamp(this.cam.y - dy / this.scale, -h * .12, h * 1.12);
+    const art = this.baseArtwork;
+    if (art) {
+      // Artwork outside the plate is clipped by compose().
+      const left = Math.max(0, art.x * w / 100);
+      const top = Math.max(0, art.y * h / 100);
+      const right = Math.min(w, (art.x + art.width) * w / 100);
+      const bottom = Math.min(h, (art.y + art.height) * h / 100);
+      if (left < right && top < bottom) return [left, top, right, bottom];
+    }
+    return [0, 0, w, h];
+  }
+
+  centerOn(x, y, zoom = this.cam.zoom) {
+    this.cam.zoom = this.limitZoom(zoom);
+    const scale = this.scale;
+    if (!scale) return; // Initial artwork and campaign limits can load before layout.
+    const [left, top, right, bottom] = this.mapBounds;
+    this.cam.x = boundedCenter(x, left, right, this.w / scale);
+    this.cam.y = boundedCenter(y, top, bottom, this.h / scale);
+  }
+
+  pan(dx, dy) {
+    this.centerOn(this.cam.x - dx / this.scale, this.cam.y - dy / this.scale);
   }
 
   zoom(factor, x = this.w / 2, y = this.h / 2) {
     const before = this.worldAt(x, y);
     this.cam.zoom = this.limitZoom(this.cam.zoom * factor);
     const after = this.worldAt(x, y);
-    this.cam.x = clamp(this.cam.x + before[0] - after[0], 0, this.world.w);
-    this.cam.y = clamp(this.cam.y + before[1] - after[1], 0, this.world.h);
+    this.centerOn(this.cam.x + before[0] - after[0], this.cam.y + before[1] - after[1]);
   }
 
   draw() {

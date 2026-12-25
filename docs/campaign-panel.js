@@ -159,14 +159,16 @@ function artEdit(art,api){
   const coords=[['x','Left Offset (%)',0,-100,100],['y','Top Offset (%)',0,-100,100],['width','Width (%)',100,.1,300],['height','Height (%)',100,.1,300],['opacity','Opacity (%)',100,0,100]];
   const back=()=>artList(api);
   const remove=art?btn('deleteArt',art.deleting?'Finish Removing Artwork':'Delete Artwork'):'';
-  const layerKind='<label id="layerKindField"'+(art?' hidden':'')+'>Artwork Type<select id="layerKind"'+(art?' disabled':' required')+'>'+
-    '<option value="">Select Artwork Type</option><option value="relief">Relief or Base Map · Photo 75</option>'+
-    '<option value="lettering">Lettering or Fine Linework · Lossless</option></select></label>';
+  const formatHelp=helpInfo('layerFormatTip','About File Format',
+    'WebP Lossy uses Photo quality 75 for relief and painted base maps. WebP Lossless preserves lettering and fine lines. Both keep the original dimensions and use the original file when it is smaller.');
+  const layerKind='<div id="layerKindField"'+(art?' hidden':'')+'><div class="helpLine"><label for="layerKind">File Format</label>'+formatHelp+'</div>'+
+    '<select id="layerKind"'+(art?' disabled':' required')+'><option value="">Select File Format</option>'+
+    '<option value="relief">WebP Lossy</option><option value="lettering">WebP Lossless</option></select></div>';
   const form='<form id="artForm">'+field('artName','Layer Name',art?.name||'')+'<label>'+(art?'Replace Image (Optional)':'Image File')+
     '<input '+(art?'':'required')+' type="file" id="imageFile" accept="'+imageTypes+'"></label>'+layerKind+
     '<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+
     check('artRevealed','Available In Player View',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save Artwork</button>'+remove+'</div></form>';
-  show(art?'Edit Artwork':'Add Artwork',art?.deleting?remove:form,back);
+  show(art?'Edit Artwork':'Add Map Layers',art?.deleting?remove:form,back);
   if(art)run('deleteArt',async()=>{
     const action=art.deleting?'Finish Removal':'Delete Layer';
     const image=art.path.startsWith('uploads/')?' Its uploaded image will also be deleted.':'';
