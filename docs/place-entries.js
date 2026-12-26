@@ -52,19 +52,28 @@ export function bindEntryDisclosures(root,expanded){
     if(toggle)setExpanded(toggle,true);
   },true);
 }
-export function entryList(kind,entries,expanded){
+export function entryDirectory(entries,expanded,filter,openOffers){
   if(!entries.length)return '';
+  const sections=Object.keys(groups).map(kind=>[kind,entries.filter(e=>e.kind===kind)]).filter(([,items])=>items.length);
+  const chip=(kind,label,count)=>'<button type="button" class="btn" id="filter-'+kind+'" data-entry-filter="'+kind+'" aria-pressed="'+(filter===kind)+'" aria-controls="entryGroups">'+label+' ('+count+')</button>';
+  return '<div class="entryFilters" role="group" aria-label="Filter Location Entries">'+chip('all','All',entries.length)+
+    sections.map(([kind,items])=>chip(kind,groups[kind].title,items.length)).join('')+'</div>'+
+    '<div class="entryGroups" id="entryGroups">'+sections.map(([kind,items])=>
+      '<section data-entry-group="'+kind+'" aria-labelledby="group-'+kind+'"'+(filter==='all'||filter===kind?'':' hidden')+'>'+
+      '<h3 id="group-'+kind+'">'+groups[kind].title+'</h3>'+entryList(kind,items,expanded,openOffers)+'</section>').join('')+'</div>';
+}
+function entryList(kind,entries,expanded,openOffers){
   const group=groups[kind];
-  return '<section><h3>'+group.title+'</h3>'+entries.map(e=>{
+  return entries.map(e=>{
     const open=expanded.has(e.id),name=titleOf(e);
     const extra=(e.summary?'<small>'+esc(group.summary)+' · '+esc(e.summary)+'</small>':'')+(isDM()&&!e.revealed?'<small>DM Only</small>':'');
     return '<div class="entryView"><div class="entryHeading">'+disclosure(e,open,extra)+
       (isDM()?'<button type="button" class="btn" data-edit-entry="'+esc(e.id)+'" aria-label="Edit '+esc(name)+'">Edit</button>':'')+'</div>'+
       '<div class="entryContent" id="body-'+esc(e.id)+'"'+(open?'':' hidden')+'>'+
       photo(e.portrait_path,name+(kind==='npcs'?' portrait':' image'))+
-      (e.details?'<p class="noteText">'+linkedNotes(e.details,esc)+'</p>':'')+offerings(group,e.offerings)+
+      (e.details?'<p class="noteText">'+linkedNotes(e.details,esc)+'</p>':'')+offerings(group,e,openOffers)+
       (!e.portrait_path&&!e.details&&!e.offerings?.length?'<p class="hint">No additional details.</p>':'')+'</div></div>';
-  }).join('')+'</section>';
+  }).join('');
 }
 const categoryNames={Goods:'Goods',Service:'Services',Food:'Food',Drink:'Drinks',Special:'Specials',Room:'Rooms',Meal:'Meals'};
 const categoryName=c=>Object.hasOwn(categoryNames,c)?categoryNames[c]:c||'Other offerings';
@@ -174,18 +183,24 @@ export function loadImages(root){
     assetURL(img.dataset.media).then(url=>{if(img.isConnected)img.src=url}).catch(()=>{if(img.isConnected)img.alt+=' (image unavailable)'});
   }
 }
-function offerings(group,rows){
+function offerings(group,entry,openOffers){
+  const rows=entry.offerings;
   if(!rows?.length)return '';
-  const categories=[...new Set([...group.categories,...rows.map(o=>o.category||'')])];
-  return categories.flatMap(c=>{
-    const offers=rows.filter(o=>(o.category||'')===c);
-    if(!offers.length)return [];
-    return '<section class="offeringGroup"><h3>'+esc(categoryName(c))+'</h3><ul class="offerList">'+offers.map(o=>{
-      const terms=[o.price,o.unit].filter(Boolean).join(' · ');
-      return '<li><strong>'+esc(o.name)+'</strong>'+(terms?' <span>'+esc(terms)+'</span>':'')+(o.availability?'<small>'+esc(o.availability)+'</small>':'')+
-        (o.description?'<p class="noteText">'+esc(o.description)+'</p>':'')+'</li>';
-    }).join('')+'</ul></section>';
-  }).join('');
+  const categories=new Map(group.categories.map(c=>[c,[]]));
+  rows.forEach((offer,i)=>{
+    const category=offer.category||'';
+    if(!categories.has(category))categories.set(category,[]);
+    const terms=[offer.price,offer.unit,offer.availability].filter(Boolean).join(' · ');
+    let row='<strong>'+esc(offer.name)+'</strong>'+(terms?'<span class="offerTerms"> · '+esc(terms)+'</span>':'');
+    if(offer.description?.trim()){
+      const key=JSON.stringify([entry.id,i,category,offer.name]);
+      row='<details data-offer-key="'+esc(key)+'"'+(openOffers.has(key)?' open':'')+'><summary>'+row+'</summary>'+
+        '<p class="noteText">'+esc(offer.description)+'</p></details>';
+    }
+    categories.get(category).push('<li>'+row+'</li>');
+  });
+  return [...categories].filter(([,items])=>items.length).map(([category,items])=>
+    '<div class="offeringGroup"><h4>'+esc(categoryName(category))+'</h4><ul class="offerList">'+items.join('')+'</ul></div>').join('');
 }
 export class PhotoViewer {
   constructor(){
