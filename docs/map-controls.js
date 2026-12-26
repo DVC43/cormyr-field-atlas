@@ -32,9 +32,10 @@ export class MapControls {
     if(section==='cartography'){cartographySetup(this,map,back);return}
     if(section==='terrain'){this.terrain(map,back);return}
     const bounds=numberField('minZoom','Minimum Zoom (× Fit)',map.min_zoom,.05,100)+numberField('maxZoom','Maximum Zoom (× Fit)',map.max_zoom,.05,100);
-    show('Map Setup','<p>Base layer · <strong>'+esc(art?.name||'No visible layer')+'</strong></p><p class="hint">Terrain, scale, and zoom apply to the whole campaign across artwork changes.</p>'+
-      '<fieldset><legend>Distance Scale</legend><p>'+(map.miles_per_unit?'Scale set.':'Set the scale before measuring a route.')+'</p><div class="btnrow">'+button('measure','Calibrate With Two Points')+(map.miles_per_unit?button('clearScale','Clear Scale'):'')+'</div></fieldset>'+
-      '<form id="zoomForm"><fieldset><legend>Zoom Limits</legend><div class="fieldrow">'+bounds+'</div><button class="btn" type="submit">Save Zoom Limits</button></fieldset></form>',back);
+    const info=helpInfo('mapSetupHelp','About Map Setup','Terrain, scale, and zoom apply to the whole campaign across artwork changes.');
+    show('Map Setup','<p>Base layer · <strong>'+esc(art?.name||'No visible layer')+'</strong></p>'+
+      '<fieldset><legend>Distance Scale</legend>'+(map.miles_per_unit?'':'<p>Set the scale before measuring a route.</p>')+'<div class="btnrow">'+button('measure','Calibrate With Two Points')+(map.miles_per_unit?button('clearScale','Clear Scale'):'')+'</div></fieldset>'+
+      '<form id="zoomForm"><fieldset><legend>Zoom Limits</legend><div class="fieldrow">'+bounds+'</div><button class="btn" type="submit">Save Zoom Limits</button></fieldset></form>',back,info);
     run('measure',()=>this.begin(map,'scale'));
     if($('clearScale'))run('clearScale',async()=>{
       if(await confirmRemoval({title:'Clear the campaign distance scale?',action:'Clear Scale',

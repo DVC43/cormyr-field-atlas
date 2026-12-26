@@ -99,7 +99,7 @@ async function saveItem(type,item,remove=false){
    await refreshCampaign();return true;
  }catch(e){notify(e.message);return false}
 }
-function setScreen(next){tokenJourney=null;tokens.picking=null;tokens.drag=null;tokens.proposal=null;workspace=screen=next;action=null;hover=null;draft=null;selected=null;renderPanel();invalidate(false)}
+function setScreen(next){tokenBack=null;tokenJourney=null;tokens.picking=null;tokens.drag=null;tokens.proposal=null;workspace=screen=next;action=null;hover=null;draft=null;selected=null;renderPanel();invalidate(false)}
 function iconBtn(id,icon,label,css=''){return '<button type="button" class="btn '+css+'" data-act="'+id+'">'+ic(icon)+esc(label)+'</button>'}
 function toolBtn(id,icon,label){return '<button type="button" class="btn primary" data-act="'+id+'">'+ic(icon)+esc(label)+'<span class="chev">'+ic('chevron')+'</span></button>'}
 const mobileClose='<button class="iconbutton mobileClose" aria-label="Close Atlas Tools" data-act="hide">'+ic('x')+'</button>';
@@ -108,7 +108,7 @@ const paceHelp='After 8 hours of travel you can continue traveling by adding ext
 const marchHelp='Each traveler makes a Constitution save for each additional hour of travel. On a failure, they gain one level of exhaustion.';
 function editHead(title,text,back='Atlas',info=''){
  const heading='<h2>'+esc(title)+'</h2>';
- return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+back+'</button>'+
+ return '<div class="editHead">'+mobileClose+'<button class="backbtn" data-act="back">'+ic('back')+esc(back)+'</button>'+
    (info?'<div class="helpLine">'+heading+info+'</div>':heading)+(text?'<p class="hint">'+esc(text)+'</p>':'')+'</div>';
 }
 function regionHead(){
@@ -520,10 +520,11 @@ panel.addEventListener('change',e=>{
    draft.pace=rates(draft.journey).hour;updateStats();
  }
 });
-panel.addEventListener('submit',async e=>{e.preventDefault();syncDraft();if(!draft||!draft.name.trim()){notify('Enter a name to save.');return}const isRoute=screen==='route';if((isRoute&&draft.points.length<2)||(screen==='marker'&&!draft.point))return;
+panel.addEventListener('submit',async e=>{if(e.defaultPrevented)return;e.preventDefault();syncDraft();if(!draft||!draft.name.trim()){notify('Enter a name to save.');return}const isRoute=screen==='route';if((isRoute&&draft.points.length<2)||(screen==='marker'&&!draft.point))return;
  const item={...draft,id:draft.id||crypto.randomUUID(),name:draft.name.trim()};if(isRoute)item.pace=Number(item.pace);const type=isRoute?'routes':screen==='note'?'notes':'markers';if(e.target.dataset.saving)return;e.target.dataset.saving='1';const saved=await saveItem(type,item);delete e.target.dataset.saving;if(saved&&e.target.isConnected){if(isRoute&&tokenJourney)tokenJourney.routeId=item.id;detail(type,item.id);notify(isRoute?'Route saved to field journal.':'Entry saved to field journal.')}});
 panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[data-act]');if(!btn||!world)return;const act=btn.dataset.act;
  if(btn.closest('.atlasHelp'))return;
+ if(screen==='tokens'&&act==='back'){tokenBack?.();return}
  if(act==='crest'){
    const src='./assets/cormyr-crest-full.webp?v=b930f3538347';
    mapKey.photos.openPhoto(src,'Crest of Cormyr',Promise.resolve(src));
@@ -566,7 +567,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[da
 function workspaceTab(next){
  if(!world)return;
  mapControls.interrupted();
- const reopenEditor=next===workspace&&['marker','route'].includes(screen)&&isMobile()&&!document.body.classList.contains('showPanel');
+ const reopenEditor=next===workspace&&['marker','route','tokens'].includes(screen)&&isMobile()&&!document.body.classList.contains('showPanel');
  if(!reopenEditor&&screen!==next)setScreen(next);
  mobilePanel(true);
 }
@@ -702,6 +703,7 @@ function updateMarkerTip(){
 function clearMarkerTip(){pointerPosition=null;markerTip.hidden=true}
 function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='tokenPick'&&tokens.picking){tokens.propose(tokens.picking,tokenTarget(sx,sy));return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapLandPoint(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05){draft.points.push(p);removedRoutePoints=[]}renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review Route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
  if(action==='place'||action==='move'){syncDraft();draft.point=p;action=null;renderPanel();mobilePanel(true);if(!draft.name)$('itemName').focus();invalidate(false);return}
+ if(screen==='tokens'&&($('tokenForm')||tokens.proposal))return;
  const token=!draft&&tokens.hit(sx,sy,view);if(token){tokens.details(token);return}
  if(mapKey.openAt(sx,sy,view))return;
  const marker=journalMarkerAt(sx,sy);if(marker){detail('markers',marker.id);mobilePanel(true)}
@@ -722,7 +724,7 @@ canvas.addEventListener('pointerdown',e=>{
    primary={x:p[0],y:p[1],id:e.pointerId};moved=false;gestureUsed=false;
    if(e.button===0){
      mapControls.startHandle(p,view,e.pointerType==='touch');
-     const token=isDM()&&!draft&&!action&&!mapControls.capture&&tokens.hit(...p,view);
+     const token=isDM()&&!draft&&!action&&!mapControls.capture&&!$('tokenForm')&&!tokens.proposal&&tokens.hit(...p,view);
      if(token)tokens.drag={token};
    }
  }else{
@@ -768,6 +770,7 @@ document.addEventListener('keydown',e=>{
    clearMarkerTip();
    if(!document.querySelector('dialog[open]')&&(tokens.picking||tokens.drag)){e.preventDefault();gestureUsed=true;tokens.cancelPick();return}
    if(closeHelpTip()){e.preventDefault();e.stopPropagation();return}
+   if(screen==='tokens'&&tokens.proposal&&!document.querySelector('dialog[open]')){e.preventDefault();e.stopPropagation();tokenBack();return}
    if(mapControls.capture&&!document.querySelector('dialog[open]')){e.preventDefault();e.stopPropagation();mapControls.cancel();return}
  }
  if(e.key!=='Escape'||screen!=='route'||document.querySelector('dialog[open]'))return;
@@ -848,20 +851,35 @@ async function moveJourneyToken(btn){
    await tokens.saveMove(t,{x,y});tokenJourney=null;syncDraft();renderPanel();invalidate(false);notify('Token moved to the journey destination.');
  }catch(err){notify(err.message)}finally{btn.disabled=false}
 }
+let tokenBack=null;
+function showTokenPanel(title,body,back,backLabel,background=false){
+ const focused=background&&panel.contains(document.activeElement)?document.activeElement.id:null;
+ workspace='atlas';screen='tokens';tokenBack=back;
+ selected=null;draft=null;action=null;hover=null;tokenJourney=null;
+ panel.innerHTML=editHead(title,'',backLabel)+'<section id="tokenPanel" class="editor">'+body+'<p class="hint" role="status" id="tokenStatus"></p></section>';
+ renderPanel();invalidate(false);
+ if(background){
+   if(focused)$(focused)?.focus({preventScroll:true});
+ }else{
+   mobilePanel(true);$('sidebar').scrollTop=0;
+   const heading=panel.querySelector('h2');heading.tabIndex=-1;heading.focus({preventScroll:true});
+ }
+}
 const tokens=new MapTokens({
- planFrom:(t,back)=>openTripPlanner('token-'+t.id,back),
+ showPanel:showTokenPanel,home:()=>setScreen('atlas'),
+ planFrom:t=>openTripPlanner('token-'+t.id,()=>$('campaignDialog').close()),
  refresh:refreshCampaign,redraw:()=>invalidate(false),notify,
  locate(t){markLocated('token',t.id);view.centerOn(t.x*world.w,t.y*world.h);mobilePanel(false);invalidate()},
- choose(t){mapControls.interrupted();setScreen('atlas');tokens.picking=t;action='tokenPick';updatePrompt();mobilePanel(false);canvas.focus()},
+ choose(t){mapControls.interrupted();tokens.picking=t;action='tokenPick';updatePrompt();mobilePanel(false);canvas.focus()},
  endPick(){action=null;updatePrompt()},
  plan(t,target){
    const mode=landMode();
    if(!mode)throw new Error('Add a land travel mode in Travel Settings to plan this journey.');
    const points=planTrip(roadNetwork(campaign.mapSettings?.roads,world),fromCanvasFraction([t.x,t.y],world),fromCanvasFraction([target.x,target.y],world));
-   setScreen('atlas');draft=newRoute(mode);draft.points=points;
-   draft.name=(t.name+' to '+(target.name||'destination')).slice(0,100);
+   const route=newRoute(mode);route.points=points;
+   setScreen('atlas');draft=route;draft.name=(t.name+' to '+(target.name||'destination')).slice(0,100);
    tokenJourney={token:t};removedRoutePoints=[];screen='route';
-   $('campaignDialog').close();renderPanel();mobilePanel(true);invalidate(false);
+   renderPanel();mobilePanel(true);invalidate(false);
  }
 });
 let readEpoch=0;

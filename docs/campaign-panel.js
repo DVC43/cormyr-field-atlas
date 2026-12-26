@@ -88,11 +88,11 @@ export function show(title,html,back,titleHelp=''){
   $('campaignBody').innerHTML=html;status('');
   if(!$('campaignDialog').open)$('campaignDialog').showModal();
 }
-export function run(id,fn,event='click'){
+export function run(id,fn,event='click',output=$('campaignStatus')){
   $(id).addEventListener(event,async e=>{
     e.preventDefault();const el=e.currentTarget,buttons=el.matches('form')?[...el.querySelectorAll('button')]:[el];
-    status('');
-    try{const task=fn(e);buttons.forEach(b=>b.disabled=true);await task}catch(err){status(err.message)}
+    output.textContent='';
+    try{const task=fn(e);buttons.forEach(b=>b.disabled=true);await task}catch(err){output.textContent=err.message}
     finally{buttons.forEach(b=>b.disabled=false)}
   });
 }

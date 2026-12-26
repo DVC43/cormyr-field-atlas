@@ -1,9 +1,10 @@
 import {campaign,change,isDM,rows} from './campaign.js';
-import {escape,show,run,closeSettings,imageField} from './campaign-panel.js';
+import {escape,run as bindAction,imageField} from './campaign-panel.js';
 import {confirmRemoval} from './removals.js';
 import {prepareImage,smallerWebP} from './image-optimizer.js';
 
 const $=id=>document.getElementById(id);
+const run=(id,fn,event)=>bindAction(id,fn,event,$('tokenStatus'));
 const frames={
   party:{name:'Party',fill:'#663f79',rim:'#e8bb61',ink:'#f2ecfa',path:'M5 5Q16 7 20 3Q25 7 35 5V18Q35 30 20 37Q5 30 5 18Z',symbol:'star'},
   enemy:{name:'Enemy Group',fill:'#902e37',rim:'#493134',ink:'#fff1da',path:'M20 2L38 20L20 38L2 20Z',symbol:'blades'},
@@ -56,9 +57,6 @@ export async function loadTokens(){
 export class MapTokens {
   constructor(api){
     this.api=api;this.items=[];this.nodes=new Map();this.layer=$('tokenLayer');
-    $('campaignDialog').addEventListener('close',()=>{
-      if(!$('campaignDialog').open){this.proposal=null;this.api.redraw()}
-    });
   }
   sync({items,error}){
     const changed=error!==this.error||JSON.stringify(items)!==JSON.stringify(this.items);
@@ -77,48 +75,46 @@ export class MapTokens {
       if(!prior||prior.kind!==t.kind||prior.emblem!==t.emblem||prior.image!==t.image)node.innerHTML=badge(t);
       node.token=t;
     }
-    if($('campaignDialog').open&&!$('removalDialog').open){
-      if($('tokenList'))this.list();
-      if($('tokenDetails')){
-        const item=items.find(t=>t.id===$('tokenDetails').dataset.id);
-        if(item)this.details(item);else this.list();
-      }
+    if($('tokenList'))this.list(true);
+    if($('tokenDetails')&&!$('removalDialog').open){
+      const item=items.find(t=>t.id===$('tokenDetails').dataset.id);
+      if(item)this.details(item,true);else this.list(true);
     }
   }
-  list(){
+  list(background=false){
+    this.proposal=null;
     const items=this.items.slice().sort((a,b)=>a.name.localeCompare(b.name));
     const list=items.map((t,i)=>'<li>'+button('tokenRow'+i,t.name+(isDM()?' · '+visibilityNames[t.visibility]:''))+'</li>').join('');
-    show('Map Tokens','<div id="tokenList">'+(this.error?'<p role="status">Map tokens could not load. '+escape(isDM()?this.error:'Try reopening the atlas.')+'</p>':
-      (list?'<ul class="settingsList">'+list+'</ul>':'<p>No map tokens yet.</p>')+(isDM()?button('newToken','Add Token','primary'):''))+'</div>');
+    this.api.showPanel('Map Tokens','<div id="tokenList">'+(this.error?'<p role="status">Map tokens could not load. '+escape(isDM()?this.error:'Try reopening the atlas.')+'</p>':
+      (list?'<ul class="settingsList">'+list+'</ul>':'<p>No map tokens yet.</p>')+(isDM()?button('newToken','Add Token','primary'):''))+'</div>',this.api.home,'Atlas',background);
     if($('newToken'))run('newToken',()=>this.editor());
     items.forEach((t,i)=>{if($('tokenRow'+i))run('tokenRow'+i,()=>this.details(t))});
   }
-  details(t){
+  details(t,background=false){
+    this.proposal=null;
     const canPlan=t.kind==='party'&&!campaign.preview;
-    show(t.name,'<div id="tokenDetails" data-id="'+escape(t.id)+'"><div class="tokenIdentity">'+badge(t)+escape(frames[t.kind].name)+(isDM()?' · '+visibilityNames[t.visibility]:'')+'</div><div class="btnrow">'+
+    this.api.showPanel(t.name,'<div id="tokenDetails" data-id="'+escape(t.id)+'"><div class="tokenIdentity">'+badge(t)+escape(frames[t.kind].name)+(isDM()?' · '+visibilityNames[t.visibility]:'')+'</div><div class="btnrow">'+
       button('tokenLocate','Show On Map')+(canPlan?button('tokenPlanFrom','Plan Trip From Here'):'')+
-      (isDM()?button('tokenMove','Move')+button('tokenEdit','Edit')+button('tokenDelete','Delete','danger'):'')+'</div></div>',()=>this.list());
-    run('tokenLocate',()=>{closeSettings();this.api.locate(t)});
-    if(canPlan)run('tokenPlanFrom',()=>this.api.planFrom(t,()=>{
-      const current=this.items.find(item=>item.id===t.id);
-      if(current)this.details(current);else this.list();
-    }));
+      (isDM()?button('tokenMove','Move')+button('tokenEdit','Edit')+button('tokenDelete','Delete','danger'):'')+'</div></div>',()=>this.list(),'Map Tokens',background);
+    run('tokenLocate',()=>this.api.locate(t));
+    if(canPlan)run('tokenPlanFrom',()=>this.api.planFrom(t));
     if(!isDM())return;
     run('tokenMove',()=>this.pick(t));
     run('tokenEdit',()=>this.editor(t));
     run('tokenDelete',async()=>{
       if(!await confirmRemoval({title:'Delete “'+t.name+'”?',action:'Delete Token',detail:'This removes the group token from the map. Saved journal routes are kept.'}))return;
-      await change('atlas_group_tokens',{},t,true);await this.api.refresh();this.list();
+      await change('atlas_group_tokens',{},t,true);await this.api.refresh();
     });
   }
   editor(prior,draft){
     const t=prior||draft||{name:'',kind:'party',visibility:'revealed',emblem:'default',image:null};
-    show(prior?'Edit Token':'Add Token','<form id="tokenForm"><label>Group Name<input id="tokenName" required maxlength="100" value="'+escape(t.name)+'"></label>'+
+    this.proposal=null;
+    this.api.showPanel(prior?'Edit Token':'Add Token','<form id="tokenForm"><label>Group Name<input id="tokenName" required maxlength="100" value="'+escape(t.name)+'"></label>'+
       '<label>Group Type<select id="tokenKind">'+options({party:'Party',enemy:'Enemy Group',npc:'NPC Group'},t.kind)+'</select></label>'+
       '<label>Player Visibility<select id="tokenVisibility">'+options(visibilityNames,t.visibility)+'</select></label>'+
       '<label>Emblem<select aria-label="Emblem" id="tokenEmblem">'+options(emblemNames,t.emblem)+'</select></label>'+
       '<fieldset class="fieldGroup" id="tokenFileField">'+imageField('tokenFile','Emblem Image',{emblem:true})+'</fieldset>'+
-      '<div class="tokenIdentity" id="tokenSample"></div><div class="btnrow"><button class="btn primary">'+(prior?'Save Changes':'Place On Map')+'</button></div></form>',()=>prior?this.details(prior):this.list());
+      '<div class="tokenIdentity" id="tokenSample"></div><div class="btnrow"><button class="btn primary">'+(prior?'Save Changes':'Place On Map')+'</button></div></form>',()=>prior?this.openDetails(prior.id):this.list(),prior?prior.name:'Map Tokens');
     let image=t.image;
     const fields=()=>({name:$('tokenName').value.trim(),kind:$('tokenKind').value,visibility:$('tokenVisibility').value,emblem:$('tokenEmblem').value,image:$('tokenEmblem').value==='custom'?image:null});
     const sample=()=>{
@@ -150,18 +146,24 @@ export class MapTokens {
       if(!data.name)throw new Error('Enter a group name.');
       if(data.emblem==='custom'&&!data.image)throw new Error('Choose an emblem image.');
       if(!prior){this.pick(data);return}
-      await change('atlas_group_tokens',data,prior);await this.api.refresh();this.list();
+      await change('atlas_group_tokens',data,prior);await this.api.refresh();if(fileInput.isConnected)this.list();
     },'submit');
+  }
+  openDetails(id){
+    const current=this.items.find(t=>t.id===id);
+    if(current)this.details(current);else this.list();
   }
   pick(token){
     if(!isDM())return;
-    closeSettings();this.api.choose(token);
+    const back=()=>this.cancelPick();
+    this.api.showPanel(token.id?'Move '+token.name:'Place '+token.name,'<p>Select a position on the map.</p>'+button('cancelTokenPick','Cancel'),back,token.id?token.name:'Add Token');
+    run('cancelTokenPick',back);this.api.choose(token);
   }
   cancelPick(){
     const t=this.picking;this.picking=null;this.proposal=null;this.drag=null;this.api.redraw();
     if(t){
       this.api.endPick();
-      if(t.id)this.list();else this.editor(null,t);
+      if(t.id)this.openDetails(t.id);else this.editor(null,t);
     }
   }
   hit(x,y,view){
@@ -169,18 +171,20 @@ export class MapTokens {
   }
   propose(t,target){
     if(!isDM())return;
-    this.picking=null;this.drag=null;this.api.endPick();
     const {x,y,name}=target;
     if(t.id&&Math.hypot(t.x-x,t.y-y)<1e-9){this.api.notify('Choose a different destination.');return}
-    this.proposal={token:t,x,y};this.api.redraw();
+    this.picking=null;this.drag=null;this.api.endPick();
+    const proposal={token:t,x,y};this.proposal=proposal;this.api.redraw();
     const moving=Boolean(t.id);
-    show(moving?'Move '+t.name+'?':'Place '+t.name+'?', '<p>'+escape(name?'Destination · '+name:'Selected map position')+'</p><div class="btnrow">'+
-      button('tokenAccept',moving?'Move Here':'Place Token','primary')+(moving?button('tokenPlan','Plan Journey'):'')+button('tokenCancel','Cancel')+'</div>');
-    run('tokenCancel',()=>closeSettings());
+    const back=()=>moving?this.openDetails(t.id):this.editor(null,t);
+    this.api.showPanel(moving?'Move '+t.name+'?':'Place '+t.name+'?', '<p>'+escape(name?'Destination · '+name:'Selected map position')+'</p><div class="btnrow">'+
+      button('tokenAccept',moving?'Move Here':'Place Token','primary')+(moving?button('tokenPlan','Plan Journey'):'')+button('tokenCancel','Cancel')+'</div>',back,moving?t.name:'Add Token');
+    run('tokenCancel',back);
     run('tokenAccept',async()=>{
       if(moving)await this.saveMove(t,{x,y});
       else{await change('atlas_group_tokens',{...t,x,y},null);await this.api.refresh()}
-      closeSettings();this.api.notify(moving?'Token moved.':'Token placed.');
+      if(this.proposal===proposal)this.list();
+      this.api.notify(moving?'Token moved.':'Token placed.');
     });
     if(moving)run('tokenPlan',()=>this.api.plan(t,target));
   }
