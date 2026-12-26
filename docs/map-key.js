@@ -1,5 +1,5 @@
 import {confirmRemoval,bindImageRemoval} from './removals.js';
-import {groups,entriesFor,entryList,editEntries,entryFields,readEntry,bindEntryEditors,readEntries,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=9dc4a18a2338';
+import {groups,entriesFor,entryDirectory,editEntries,entryFields,readEntry,bindEntryEditors,readEntries,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=f81bb9cbb34f';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc,imageField,uploadFrom,helpInfo} from './campaign-panel.js';
@@ -85,6 +85,19 @@ export class MapKey {
     this.api=api;
     this.expanded=new Set();this.photos=new PhotoViewer();
     this.openEntries=new Set();bindEntryDisclosures($('referenceContent'),this.openEntries);
+    this.entryFilter='all';
+    $('referenceContent').addEventListener('click',event=>{
+      const filter=event.target.closest('[data-entry-filter]');
+      if(!filter)return;
+      this.entryFilter=filter.dataset.entryFilter;
+      for(const button of filter.parentElement.querySelectorAll('[data-entry-filter]')){
+        button.setAttribute('aria-pressed',String(button===filter));
+      }
+      for(const group of $('entryGroups').children){
+        group.hidden=this.entryFilter!=='all'&&this.entryFilter!==group.dataset.entryGroup;
+        if(!group.hidden)loadImages(group);
+      }
+    });
     $('referenceContent').addEventListener('toggle',e=>{
       if(e.target.isConnected&&e.target.matches('details[data-symbol]:not([data-filtered])')){
         if(e.target.open)this.expanded.add(e.target.dataset.symbol);else this.expanded.delete(e.target.dataset.symbol);
@@ -96,7 +109,7 @@ export class MapKey {
     this.epoch=0;
     $('closeReference').onclick=()=>$('referenceDialog').close();
     $('referenceDialog').addEventListener('close',()=>{
-      if(!$('referenceDialog').open){this.page=null;this.searchText='';this.visibility='all';this.openEntries.clear();this.epoch++;this.photos.close()}
+      if(!$('referenceDialog').open){this.page=null;this.searchText='';this.visibility='all';this.placeId=null;this.openEntries.clear();this.epoch++;this.photos.close()}
     });
   }
   sync(types,places){
@@ -121,6 +134,7 @@ export class MapKey {
     this.page=page;
     this.epoch++;
     $('referenceDialog').classList.toggle('dmLegend',page==='legend'&&isDM());
+    $('referenceDialog').classList.toggle('locationDetail',page==='detail');
     $('keyTitle').textContent=title;
     $('keyStatus').textContent='';
     $('keyBack').hidden=!back;
@@ -256,7 +270,7 @@ export class MapKey {
     const k=this.types.find(t=>t.id===place.type_id);
     if(!k)return this.list();
     if(!background){
-      if(this.placeId!==place.id)this.openEntries.clear();
+      if(this.placeId!==place.id){this.openEntries.clear();this.entryFilter='all'}
       this.detailStamp=null;this.placeId=place.id;
       this.show('detail',place.name,'<p>Loading location…</p>',()=>this.list());
     }
@@ -281,7 +295,9 @@ export class MapKey {
     const stamp=JSON.stringify([place.id,place.version,k.version,entries,notes.map(n=>[n.id,n.version])]);
     if(background&&(this.detailStamp===stamp||$('removalDialog').open))return;
     this.detailStamp=stamp;
-    const toggleFocus=background&&document.activeElement?.closest('[data-entry-toggle]')?.id;
+    const toggleFocus=background&&document.activeElement?.closest('[data-entry-toggle],[data-entry-filter]')?.id;
+    const offerFocus=background&&document.activeElement?.closest('details[data-offer-key]')?.dataset.offerKey;
+    const openOffers=new Set(background?[...$('referenceContent').querySelectorAll('details[data-offer-key][open]')].map(el=>el.dataset.offerKey):[]);
     const focused=background&&document.activeElement?.id==='locationNote';
     const cursor=focused?[$('locationNote').selectionStart,$('locationNote').selectionEnd]:null;
     // Preserve a player's pending edit and its original concurrency token during a refresh.
@@ -293,12 +309,10 @@ export class MapKey {
       prose(playerDetails(place))+
       (isDM()&&secret?.dm_details?'<h3>DM Only</h3>'+prose(secret.dm_details):'');
     const enabled=place.enabled_fields??k.enabled;
-    const visibleEntries=entries.filter(e=>enabled.includes(e.kind));
+    const visibleEntries=entries.filter(e=>enabled.includes(e.kind)&&Object.hasOwn(groups,e.kind));
+    if(!visibleEntries.some(e=>e.kind===this.entryFilter))this.entryFilter='all';
     const placePhoto=enabled.includes('image')?(section('image')?.image_path||k.image_path):null;
-    for(const kind of enabled){
-      if(kind==='image')body+=photo(placePhoto,place.name+' Location Image');
-      else if(groups[kind])body+=entryList(kind,visibleEntries.filter(e=>e.kind===kind),this.openEntries);
-    }
+    body+=photo(placePhoto,place.name+' Location Image')+entryDirectory(visibleEntries,this.openEntries,this.entryFilter,openOffers);
     body+='<div class="helpLine"><h3>Party Notes</h3>'+helpInfo('partyNotesTip','About Party Notes','Each player can save one note per location. Edit your note and select Save My Note again to update it. Everyone in the party can read it.')+'</div>';
     for(const n of notes)body+='<section class="partyNote"><strong>'+esc(accountLabel(n.author_name))+'</strong>'+prose(n.body)+'</section>';
     if(!notes.length)body+=prose('No party notes yet.');
@@ -307,7 +321,11 @@ export class MapKey {
     if(!isDM()&&!campaign.preview)body+='<form id="noteForm">'+area('locationNote','Your Note',this.notePrior?.body,15000)+'<div class="btnrow"><button class="btn primary" type="submit">Save My Note</button>'+(this.notePrior?button('deleteNote','Delete My Note'):'')+'</div></form>';
     this.show('detail',place.name,body,()=>this.list());
     this.photos.sync(visibleEntries,placePhoto);
-    if(toggleFocus)$(toggleFocus)?.focus({preventScroll:true});
+    if(toggleFocus)($(toggleFocus)||$('filter-all'))?.focus({preventScroll:true});
+    if(offerFocus){
+      const offer=$('referenceContent').querySelector('details[data-offer-key="'+CSS.escape(offerFocus)+'"]');
+      (offer?.querySelector('summary')||$('filter-all'))?.focus({preventScroll:true});
+    }
     if(pending)$('locationNote').value=pending.text;
     if(focused){$('locationNote').focus({preventScroll:true});$('locationNote').setSelectionRange(...cursor)}
     listen('locatePlace',()=>this.locate(place));

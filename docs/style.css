@@ -54,7 +54,7 @@
 #mapEditToolbar small{flex:1 0 100%;line-height:1.35}
 #mapEditToolbar:has(small){width:min(35rem,92%);box-sizing:border-box}
 #mapEditToolbar[hidden]{display:none}
-dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625rem;list-style:none;padding:0;margin:.75rem 0 1.25rem}
+:is(dialog,#tokenPanel) .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625rem;list-style:none;padding:0;margin:.75rem 0 1.25rem}
 #campaignBody fieldset{min-inline-size:0}
 .settingsList li,.settingsList .btn{max-width:100%}
 .settingsList .btn{text-align:left;overflow-wrap:anywhere}
@@ -126,18 +126,39 @@ dialog .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625
 .entryToggle[aria-expanded=true]::before{transform:rotate(90deg)}
 .entryToggle small{display:block;color:var(--muted)}
 .entryContent{padding:.25rem .2rem .65rem 1rem}
+.entryFields>.entryHeading{margin-block-start:1rem}
 .entryFields{padding:.3rem .2rem .75rem}.entryFields>label{display:block;margin:.5rem 0}
-.offerList p{margin:.4rem 0}
 .offerRow{display:flex;align-items:center;gap:.5rem}
 .offerRow>.savedRow{flex:1;min-width:0}
-.entryContent .offeringGroup h3{color:var(--green)}
 #offerForm .btnrow{flex-wrap:wrap;overflow:visible}
 #offerForm .btnrow>.btn{white-space:normal}
 #offerForm{padding:0}
 #referenceContent #singleEntryForm>.entryEditor{border:0}
 #referenceContent .locationActions{flex-wrap:wrap;overflow:visible}
-.offerList li{padding:.5rem 0;border-bottom:1px solid var(--line)}
-.offerList small{display:block}
+#referenceDialog.locationDetail{width:min(68rem,94vw)}
+.entryFilters{display:flex;flex-wrap:wrap;gap:.4rem;margin:1rem 0 .75rem}
+.entryFilters .btn{min-height:2rem;padding:.35rem .65rem}
+.entryFilters [aria-pressed=true]{background:var(--green);color:#fffdf0;border-color:var(--green)}
+.entryGroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:.75rem 1rem;align-items:start}
+.entryGroups>section{min-width:0;overflow-wrap:anywhere}
+.entryGroups h3{margin:0 0 .3rem}
+.entryGroups .entryContent{padding:.1rem 0 .45rem .85rem}
+.entryGroups .entryContent>p{margin:.25rem 0}
+.offeringGroup h4{margin:.55rem 0 .1rem;color:var(--green);font-size:.9rem}
+.offerList{margin:0}
+.offerList li{padding:.25rem 0;border-bottom:1px solid var(--line);line-height:1.4}
+.offerList summary{cursor:pointer}
+.offerList summary strong{text-decoration:underline;text-underline-offset:2px}
+.offerList summary:focus-visible{outline:3px solid #c48b35;outline-offset:2px}
+.offerList .offerTerms{color:var(--muted)}
+.offerList .noteText{margin:.25rem 0 0}
+@media(max-width:63.99rem){
+  .entryGroups{grid-template-columns:repeat(auto-fit,minmax(calc(50% - .5rem),1fr))}
+}
+@media(max-width:39.99rem){
+  #referenceDialog.locationDetail{padding:1rem}
+  .entryGroups{grid-template-columns:minmax(0,1fr)}
+}
 .photoButton{padding:0;cursor:zoom-in;max-width:100%;display:block}
 #photoDialog{width:min(95vw,70rem);max-height:94dvh}
 #photoTitle{overflow-wrap:anywhere}
@@ -250,5 +271,11 @@ a,summary,.detailLink,.settingsList button,.artStack [id^="art-"],#aboutBtn span
 .mapToken{position:absolute;top:0;left:0;width:36px;height:36px;filter:drop-shadow(0 1px 1px #34271ca8)}
 .tokenBadge{display:block;width:100%;height:100%}
 .proposedToken{opacity:.72;outline:2px dashed #ffe8a5;outline-offset:2px;border-radius:50%}
+#tokenForm>label,#tokenFileField .imageUpload>label{display:grid;gap:5px;font-size:13px;font-weight:650;margin-bottom:13px}
+#tokenFileField{min-width:0;border:0;padding:0;margin:0}
+#tokenFileField .imageUpload>label{margin-bottom:5px}
+#tokenFileField [data-format-field]{margin-top:.6rem}
+#tokenPanel .tokenIdentity{overflow-wrap:anywhere}
+#tokenStatus:empty{display:none}
 .tokenIdentity{display:flex;gap:.65rem;align-items:center;margin:.7rem 0}
 .tokenIdentity .tokenBadge{width:48px;height:48px;flex:none}
