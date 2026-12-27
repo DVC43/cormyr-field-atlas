@@ -45,7 +45,7 @@ export function entryDirectory(enabled,entries,expanded,openOffers){
   return '<div class="entryGroups">'+sections.map(([kind,items])=>
     '<section aria-labelledby="group-'+kind+'">'+
     '<div class="entryHeading"><h3 id="group-'+kind+'">'+groups[kind].title+'</h3>'+
-    (editing?'<button type="button" class="btn" id="add-'+kind+'" aria-label="Add '+groups[kind].one+'">+ Add</button>':'')+'</div>'+
+    (editing?'<button type="button" class="backbtn detailLink entryAction" id="add-'+kind+'" aria-label="Add '+groups[kind].one+'">+ Add</button>':'')+'</div>'+
     entryList(kind,items,expanded,openOffers)+'</section>').join('')+'</div>';
 }
 function entryList(kind,entries,expanded,openOffers){
@@ -56,7 +56,7 @@ function entryList(kind,entries,expanded,openOffers){
     return '<div class="entryView"><div class="entryHeading">'+
       '<button type="button" class="entryToggle" id="toggle-'+id+'" data-entry-toggle="'+id+'" aria-expanded="'+open+'" aria-controls="body-'+id+'"'+
       (summary?' aria-label="'+esc(name)+'" aria-describedby="summary-'+id+'"':'')+'><span class="detailLink">'+esc(name)+'</span></button>'+
-      (isDM()?'<button type="button" class="btn" data-edit-entry="'+id+'" aria-label="Edit '+esc(name)+'">Edit</button>':'')+'</div>'+
+      (isDM()?'<button type="button" class="backbtn detailLink entryAction" data-edit-entry="'+id+'" aria-label="Edit '+esc(name)+'">Edit</button>':'')+'</div>'+
       (summary?'<label class="entrySummary" id="summary-'+id+'" for="toggle-'+id+'">'+summary+'</label>':'')+
       '<div class="entryContent" id="body-'+id+'"'+(open?'':' hidden')+'>'+
       photo(e.portrait_path,name+(kind==='npcs'?' portrait':' image'))+

@@ -9,40 +9,21 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {linkedNotes} from './links.js';
-import {MapKey,iconSize} from './map-key.js?v=b9186de8dacd';
+import {MapKey,iconSize} from './map-key.js?v=8a13d79b75ba';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
 import {showLogin} from './players.js';
 import {markerColor,routeColor,db,configured,campaign,assetURL,fileBlob,isDM,change,loadRecords,currentMember,journalData,noteLimits} from './campaign.js';
-import {setupCampaignNav,seedInput,signOut,show,run,helpInfo,closeHelpTip} from './campaign-panel.js';
+import {renderLayerList,setupCampaignNav,seedInput,signOut,show,run,helpInfo,closeHelpTip} from './campaign-panel.js';
 const $=id=>document.getElementById(id),ic=window.atlasIcon;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const canvas=$('vectors'),vp=$('viewport'),panel=$('panel'),overlay=canvas.getContext('2d');
 let catalog,tokenJourney=null;
 const artCache = new Map();
 const layerDialog=$('layerDialog');
-function renderLayerSwitches(layerList){
- const layers=[...view.overlays];
- if(campaign.mapSettings?.borders?.length)layers.push({id:'borders',name:'Borders'});
- if(campaign.mapSettings?.roads?.length)layers.push({id:'roads',name:'Highways, Roads, And Trails'});
- if(campaign.mapSettings?.map_labels?.length)layers.push({id:'labels',name:'Map Labels'});
- const focusId=document.activeElement?.dataset.layer;
- layerList.innerHTML=layers.length?layers.map(({id,name})=>
-   '<button type="button" role="switch" aria-checked="'+Boolean(view.layers[id])+'" class="layerRow" data-layer="'+esc(id)+'">'+
-   ic('map')+esc(name)+'<span class="switch" aria-hidden="true"></span></button>').join(''):'<p class="hint">No map layers are available.</p>';
- if(focusId){
-   const target=Array.from(layerList.children).find(row=>row.dataset.layer===focusId);
-   (target||layerList.closest('dialog').querySelector('.dialogHead .iconbutton')).focus({preventScroll:true});
- }
- layerList.onclick=toggleLayer;
-}
-function toggleLayer(e){
- const row=e.target.closest('[data-layer]');
- if(!row)return;
- const id=row.dataset.layer;
+function toggleLayer(id){
  view.layers[id]=!view.layers[id];
- row.setAttribute('aria-checked',String(view.layers[id]));
  applyMap();view.compose();invalidate();
 }
 $('closeLayers').onclick=()=>layerDialog.close();
@@ -536,7 +517,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[da
  if(mapControls.capture)mapControls.interrupted();
  if(act==='mapTokens'){tokens.list();return}
  if(act==='moveJourneyToken'){await moveJourneyToken(btn);return}
- if(act==='mapLayers'){renderLayerSwitches($('layerList'));layerDialog.showModal();return}
+ if(act==='mapLayers'){renderLayerList($('layerList'),api);layerDialog.showModal();return}
  if (act==='mapLegend') {mapKey.list();return}
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
  switch(act){case 'hide':mobilePanel(false);break;case 'back':case 'cancel':setScreen(screen===workspace?'atlas':workspace);break;case 'newNote':start('note');break;case 'newRoute':start('route');break;case 'newMarker':start('marker');break;case 'setPosition':action=draft.point?'move':'place';updatePrompt();mobilePanel(false);break;case 'planTrip':openTripPlanner();break;case 'followRiver':followStart=null;action='follow';updatePrompt();mobilePanel(false);invalidate(false);break;case 'traceMap':action='route';updatePrompt();mobilePanel(false);invalidate(false);break;
@@ -945,11 +926,11 @@ async function refreshCampaign(){
  view.compose();
  if(screen==='route')updateStats();
  const layerList=document.querySelector('dialog[open] .layerList');
- if(layerList)renderLayerSwitches(layerList);
+ if(layerList)renderLayerList(layerList,api);
  if(!$('removalDialog').open&&(screen==='atlas'||collections[screen]||screen==='detail'))renderPanel();
  invalidate();
 }
-const api={renderLayerSwitches,openLegend:()=>mapKey.list(),refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,locations:()=>mapKey.places,notify,redraw:()=>invalidate(false),
+const api={layerState:()=>({overlays:view.overlays,visible:view.layers,baseId:view.baseArtwork?.id}),toggleLayer,openLegend:()=>mapKey.list(),refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,locations:()=>mapKey.places,notify,redraw:()=>invalidate(false),
  startCapture(type){if(type==='route')panel.inert=true;else setScreen('atlas');mobilePanel(false);canvas.classList.add('drawing');canvas.focus()},
  endCapture(){panel.inert=false;canvas.classList.remove('drawing');invalidate(false)}
 };
