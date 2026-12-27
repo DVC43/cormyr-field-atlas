@@ -9,7 +9,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {linkedNotes} from './links.js';
-import {MapKey,iconSize} from './map-key.js?v=2aa2a4a0a41e';
+import {MapKey,iconSize} from './map-key.js?v=ddd33085465c';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -48,6 +48,7 @@ function toggleLayer(e){
 $('closeLayers').onclick=()=>layerDialog.close();
 layerDialog.addEventListener('close',()=>panel.querySelector('[data-act="mapLayers"]')?.focus({preventScroll:true}));
 let removedRoutePoints=[],displayedEstimate=null;
+let movingPlace=null,iconDrag=null;
 let world,view,screen='atlas',workspace='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,hover=null,journal={markers:[],routes:[],notes:[]};
 // Store one key per hidden entry so simultaneous changes in other tabs stay independent.
 const hiddenJournalIds=new Set();
@@ -145,9 +146,10 @@ function collectionPanel(type){
  return html+'</section>';
 }
 function getSelected(){return selected?journal[selected.type].find(r=>r.id===selected.id):null}
-function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={tokenPick:tokens.picking?'Select a map position for '+tokens.picking.name+'. Press Escape to cancel.':'Choose a map position.',follow:followStart===null?'Select the boarding point on the river.':'Select the landing point on the same river.',keyPlace:'Select a location on the map. Press Escape to cancel.',place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';
+function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={tokenPick:tokens.picking?'Select a map position for '+tokens.picking.name+'. Press Escape to cancel.':'Choose a map position.',follow:followStart===null?'Select the boarding point on the river.':'Select the landing point on the same river.',keyMove:'Drag the icon to its new location, or select a destination. Press Escape to cancel.',keyPlace:'Select a location on the map. Press Escape to cancel.',place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';
  if(action==='tokenPick'&&isMobile()){el.textContent='Select a map position · Cancel';el.classList.add('interactive')}
- canvas.classList.toggle('drawing',!!action)}
+ if(action!=='keyMove'){movingPlace=null;iconDrag=null}
+ canvas.classList.toggle('drawing',!!action&&action!=='keyMove')}
 function renderPanel(){
  for(const tab of workspaceButtons){
    const active=tab.dataset.workspace===workspace;
@@ -668,7 +670,7 @@ function drawOverlay(){decorations.draw(view,campaign.mapSettings,mapControls.ca
    pin(m.point,selected?.id===m.id,m.color);
  }
  if(screen==='marker'&&draft.point)pin(draft.point,true,draft.color);
- mapKey.draw(c,view);tokens.draw(view);mapControls.draw(c,view);drawLocator(c);updateMarkerTip();
+ mapKey.draw(c,view,iconDrag?.preview);tokens.draw(view);mapControls.draw(c,view);drawLocator(c);updateMarkerTip();
 }
 function updateMapChrome(){
  const factor=campaign.mapSettings?.miles_per_unit;
@@ -701,7 +703,7 @@ function updateMarkerTip(){
   markerTip.style.top=clamp(y>height+12?y-height-10:y+14,4,view.h-height-4)+'px';
 }
 function clearMarkerTip(){pointerPosition=null;markerTip.hidden=true}
-function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='tokenPick'&&tokens.picking){tokens.propose(tokens.picking,tokenTarget(sx,sy));return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapLandPoint(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05){draft.points.push(p);removedRoutePoints=[]}renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review Route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
+function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='tokenPick'&&tokens.picking){tokens.propose(tokens.picking,tokenTarget(sx,sy));return}if(action==='keyPlace'||action==='keyMove'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapLandPoint(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05){draft.points.push(p);removedRoutePoints=[]}renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review Route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
  if(action==='place'||action==='move'){syncDraft();draft.point=p;action=null;renderPanel();mobilePanel(true);if(!draft.name)$('itemName').focus();invalidate(false);return}
  if(screen==='tokens'&&($('tokenForm')||tokens.proposal))return;
  const token=!draft&&tokens.hit(sx,sy,view);if(token){tokens.details(token);return}
@@ -723,25 +725,49 @@ canvas.addEventListener('pointerdown',e=>{
  if(contacts.size===1){
    primary={x:p[0],y:p[1],id:e.pointerId};moved=false;gestureUsed=false;
    if(e.button===0){
+     if(action==='keyMove'){
+       const [x,y]=view.project(movingPlace.x*world.w,movingPlace.y*world.h);
+       const radius=iconSize(view.cam.zoom)/2+1;
+       if(Math.abs(x-p[0])<=radius&&Math.abs(y-p[1])<=radius){
+         iconDrag={offset:[x-p[0],y-p[1]],preview:movingPlace};
+         canvas.classList.add('moving');
+       }
+     }
      mapControls.startHandle(p,view,e.pointerType==='touch');
      const token=isDM()&&!draft&&!action&&!mapControls.capture&&!$('tokenForm')&&!tokens.proposal&&tokens.hit(...p,view);
      if(token)tokens.drag={token};
    }
  }else{
-   tokens.drag=null;mapControls.endHandle(true);gestureUsed=true;moved=true;invalidate(false);
+   tokens.drag=null;iconDrag=null;mapControls.endHandle(true);gestureUsed=true;moved=true;invalidate(false);
  }
  canvas.focus({preventScroll:true});
 });
 canvas.addEventListener('pointermove',e=>{if(!view)return;const p=pos(e),old=contacts.get(e.pointerId);
  if(old){contacts.set(e.pointerId,p);if(contacts.size===2){const other=[...contacts.entries()].find(([id])=>id!==e.pointerId)[1];const d0=Math.hypot(old[0]-other[0],old[1]-other[1]),d1=Math.hypot(p[0]-other[0],p[1]-other[1]);if(d0>4&&d1>4){view.zoom(d1/d0,(p[0]+other[0])/2,(p[1]+other[1])/2);view.pan((p[0]-old[0])/2,(p[1]-old[1])/2)}invalidate();return}
   if(primary&&Math.hypot(p[0]-primary.x,p[1]-primary.y)>3)moved=true;
+  if(iconDrag){if(moved){iconDrag.preview=draggedIcon(p);invalidate(false)}return}
   if(tokens.drag){if(moved){tokens.drag.target=tokenTarget(...p);invalidate(false)}return}
   if(mapControls.drag){if(moved)mapControls.moveHandle(p,view);return}
   if(moved){canvas.classList.add('moving');view.pan(p[0]-old[0],p[1]-old[1]);hover=null;invalidate()}return}
  pointerPosition=e.pointerType==='touch'||e.buttons?null:p;updateMarkerTip();
  if(action!=='route')return;const w=view.worldAt(...p);hover=view.inside(w)?w:null;invalidate(false)
 });
+function draggedIcon(point){
+ const [x,y]=view.worldAt(point[0]+iconDrag.offset[0],point[1]+iconDrag.offset[1]);
+ return {...movingPlace,x:clamp(x/world.w,0,1),y:clamp(y/world.h,0,1)};
+}
 canvas.addEventListener('pointerup',e=>{
+ if(iconDrag){
+   if(moved&&!gestureUsed&&action==='keyMove'){
+     const drop=draggedIcon(pos(e));
+     // Open the existing review form after the release gesture has finished.
+     setTimeout(()=>{
+       if(action!=='keyMove'||movingPlace?.id!==drop.id)return;
+       action=null;updatePrompt();mapKey.pick(drop.x,drop.y);invalidate(false);
+     },0);
+   }
+   iconDrag=null;gestureUsed=true;invalidate(false);
+ }
  const drag=tokens.drag;tokens.drag=null;
  if(drag&&moved&&!gestureUsed){
    const target=tokenTarget(...pos(e));
@@ -760,7 +786,7 @@ canvas.addEventListener('click',()=>{
  if(point)activate(...point);
 });
 canvas.addEventListener('pointercancel',e=>{
- pendingMapTap=null;tokens.drag=null;invalidate(false);mapControls.endHandle(true);contacts.delete(e.pointerId);gestureUsed=true;
+ pendingMapTap=null;tokens.drag=null;iconDrag=null;invalidate(false);mapControls.endHandle(true);contacts.delete(e.pointerId);gestureUsed=true;
  if(!contacts.size)primary=null;
  canvas.classList.remove('moving');
 });
@@ -768,6 +794,11 @@ canvas.addEventListener('pointerleave',()=>{clearMarkerTip();hover=null;invalida
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){
    clearMarkerTip();
+   if(action==='keyMove'&&!document.querySelector('dialog[open]')){
+     e.preventDefault();e.stopPropagation();gestureUsed=true;pendingMapTap=null;
+     const id=movingPlace.id;action=null;mapKey.onPick=null;updatePrompt();invalidate(false);
+     mapKey.returnToPlace(id);return;
+   }
    if(!document.querySelector('dialog[open]')&&(tokens.picking||tokens.drag)){e.preventDefault();gestureUsed=true;tokens.cancelPick();return}
    if(closeHelpTip()){e.preventDefault();e.stopPropagation();return}
    if(screen==='tokens'&&tokens.proposal&&!document.querySelector('dialog[open]')){e.preventDefault();e.stopPropagation();tokenBack();return}
@@ -822,7 +853,14 @@ async function updateArtwork(epoch=readEpoch){
 const mapKey=new MapKey({
   planFrom:p=>openTripPlanner('place-'+p.id),
   refresh:refreshCampaign, notify, loadIcon:path=>loadArt(path,''), redraw:()=>invalidate(false),
-  choosePoint(){setScreen('atlas');action='keyPlace';updatePrompt();mobilePanel(false);canvas.focus()},
+  choosePoint(place){
+    setScreen('atlas');movingPlace=place;action=place?'keyMove':'keyPlace';
+    if(place){
+      const [x,y]=view.project(place.x*world.w,place.y*world.h);
+      if(x<0||y<0||x>view.w||y>view.h)view.centerOn(place.x*world.w,place.y*world.h);
+    }
+    updatePrompt();mobilePanel(false);canvas.focus();invalidate();
+  },
   locatedPlaceId:()=>located?.kind==='place'?located.id:null,
   locate(p){markLocated('place',p.id);view.centerOn(p.x*world.w,p.y*world.h,Math.max(2,view.cam.zoom));mobilePanel(false);invalidate()}
 });

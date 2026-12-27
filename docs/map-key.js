@@ -127,19 +127,25 @@ export class MapKey {
       this.detail(place,true).catch(err=>this.api.notify(err.message));
     }
   }
-  show(page,title,body,back){
+  show(page,title,body,back,heading=null){
     if(page!=='detail')this.photos.close();
     this.page=page;
     this.epoch++;
     $('referenceDialog').classList.toggle('dmLegend',page==='legend'&&isDM());
     $('referenceDialog').classList.toggle('locationDetail',page==='detail');
     $('keyTitle').textContent=title;
+    $('locationIcon').innerHTML=heading?image(heading.icon,'','keyIcon'):'';
+    $('locationIcon').hidden=!heading?.icon;
+    $('locationActions').innerHTML=heading?.actions||'';
+    $('locationActions').hidden=!heading;
+    $('locationType').textContent=heading?.type||'';
+    $('locationType').hidden=!heading;
     $('keyStatus').textContent='';
     $('keyBack').hidden=!back;
     $('keyBack').onclick=back||null;
     $('referenceContent').innerHTML=body;
     if(!$('referenceDialog').open)$('referenceDialog').showModal();
-    loadImages($('referenceContent'));
+    loadImages($('referenceDialog'));
   }
   stamp(){
     return JSON.stringify([this.types.map(k=>[k.id,k.version]),this.places.map(p=>[p.id,p.version])]);
@@ -217,10 +223,10 @@ export class MapKey {
     $('referenceDialog').close();
     this.api.locate(place);
   }
-  choose(callback){
+  choose(callback,place=null){
     this.onPick=callback;
     $('referenceDialog').close();
-    this.api.choosePoint();
+    this.api.choosePoint(place);
   }
   pick(x,y){
     const fn=this.onPick;this.onPick=null;
@@ -301,10 +307,12 @@ export class MapKey {
     // Preserve a player's pending edit and its original concurrency token during a refresh.
     const pending=background&&$('locationNote')&&$('locationNote').value!==$('locationNote').defaultValue?
       {text:$('locationNote').value,prior:this.notePrior}:null;
-    let body='<div class="keyItem">'+image(k.icon_path,'','keyIcon')+'<p>'+esc(k.label)+(isDM()?' · '+(place.revealed?'Revealed':'DM Only'):'')+'</p></div>'+
-      '<div class="btnrow locationActions">'+button('locatePlace','Show On Map')+(!campaign.preview?button('planFromPlace','Plan Trip From Here'):'')+(isDM()?button('editPlace','Edit')+button('movePlace','Move')+button('deletePlace','Delete'):'')+'</div>'+
-      prose(playerDetails(place))+
-      (isDM()&&secret?.dm_details?'<h3>DM Only</h3>'+prose(secret.dm_details):'');
+    const heading={
+      icon:k.icon_path,type:k.label+(isDM()?' · '+(place.revealed?'Revealed':'DM Only'):''),
+      actions:button('locatePlace','Show On Map')+(!campaign.preview?button('planFromPlace','Plan Trip From Here'):'')+
+        (isDM()?button('editPlace','Edit')+button('movePlace','Move')+button('deletePlace','Delete'):'')
+    };
+    let body=prose(playerDetails(place))+(isDM()&&secret?.dm_details?'<h3>DM Only</h3>'+prose(secret.dm_details):'');
     const enabled=place.enabled_fields??k.enabled;
     const visibleEntries=entries.filter(e=>enabled.includes(e.kind)&&Object.hasOwn(groups,e.kind));
     const localImage=sections.find(s=>s.kind==='image')?.image_path||null;
@@ -313,13 +321,18 @@ export class MapKey {
       body+='<div class="entryHeading"><h3>Location Image</h3>'+button('editPlaceImage',localImage?'Edit Location Image':'Add Location Image')+'</div>';
     }
     body+=photo(placePhoto,place.name+' Location Image')+entryDirectory(enabled,visibleEntries,this.openEntries,openOffers);
-    body+='<div class="helpLine"><h3>Party Notes</h3>'+helpInfo('partyNotesTip','About Party Notes','Each player can save one note per location. Edit your note and select Save My Note again to update it. Everyone in the party can read it.')+'</div>';
-    for(const n of notes)body+='<section class="partyNote"><strong>'+esc(accountLabel(n.author_name))+'</strong>'+prose(n.body)+'</section>';
+    body+='<div class="helpLine partyNotesHeading"><h3>Party Notes</h3>'+helpInfo('partyNotesTip','About Party Notes','Each player can save one note per location. Edit your note and select Save My Note again to update it. Everyone in the party can read it.')+'</div>';
+    for(const n of notes){
+      const author=esc(accountLabel(n.author_name));
+      body+='<section class="partyNote"><div class="entryHeading"><strong>'+author+'</strong>'+
+        (isDM()?'<div class="btnrow">'+button('editNote-'+n.id,'Edit')+button('removeNote-'+n.id,'Delete')+'</div>':'')+
+        '</div>'+prose(n.body)+'</section>';
+    }
     if(!notes.length)body+=prose('No party notes yet.');
     const own=notes.find(n=>n.author_id===campaign.user.id);
     this.notePrior=pending?pending.prior:own;
     if(!isDM()&&!campaign.preview)body+='<form id="noteForm">'+area('locationNote','Your Note',this.notePrior?.body,15000)+'<div class="btnrow"><button class="btn primary" type="submit">Save My Note</button>'+(this.notePrior?button('deleteNote','Delete My Note'):'')+'</div></form>';
-    this.show('detail',place.name,body,()=>this.list());
+    this.show('detail',place.name,body,()=>this.list(),heading);
     this.photos.sync(visibleEntries,placePhoto);
     if(toggleFocus)($(toggleFocus)||$('locatePlace'))?.focus({preventScroll:true});
     if(offerFocus){
@@ -331,6 +344,18 @@ export class MapKey {
     listen('locatePlace',()=>this.locate(place));
     if($('planFromPlace'))listen('planFromPlace',()=>this.api.planFrom(place));
     if(isDM()){
+      for(const note of notes){
+        const author=accountLabel(note.author_name);
+        $('editNote-'+note.id).setAttribute('aria-label','Edit party note by '+author);
+        $('removeNote-'+note.id).setAttribute('aria-label','Delete party note by '+author);
+        listen('editNote-'+note.id,()=>this.editPartyNote(place,note));
+        listen('removeNote-'+note.id,async()=>{
+          if(!await confirmRemoval({title:'Delete the note by '+author+'?',action:'Delete Note',
+            detail:'This permanently removes their party note on '+place.name+' for everyone in the campaign.'}))return;
+          await change('atlas_place_notes',{},note,true);
+          await this.returnToPlace(place.id);
+        });
+      }
       const payload=locationPayload(k,place,entries,secret?.dm_details,localImage);
       for(const kind of Object.keys(groups).filter(kind=>enabled.includes(kind))){
         listen('add-'+kind,()=>this.editPlaceEntry(k,place,payload,kind));
@@ -351,7 +376,7 @@ export class MapKey {
         await this.api.refresh();this.list();
         this.api.notify('Location deleted. '+archived+' party '+(archived===1?'note':'notes')+' moved to the field journal.');
       });
-      listen('movePlace',()=>this.choose((x,y)=>this.editPlace(k,place,{...payload,x,y})));
+      listen('movePlace',()=>this.choose((x,y)=>this.editPlace(k,place,{...payload,x,y}),place));
     }
     if($('noteForm')){
       const prior=this.notePrior;
@@ -367,6 +392,19 @@ export class MapKey {
         await change('atlas_place_notes',{},prior,true);await this.detail(place);
       });
     }
+  }
+  editPartyNote(place,note){
+    const back=()=>this.returnToPlace(place.id);
+    this.show('edit','Edit Party Note','<form id="partyNoteForm">'+
+      area('partyNoteBody','Note by '+esc(accountLabel(note.author_name)),note.body,15000)+
+      '<div class="btnrow"><button type="submit" class="btn primary">Save Note</button>'+button('cancelPartyNote','Cancel')+'</div></form>',back);
+    $('cancelPartyNote').onclick=back;
+    listen('partyNoteForm',async()=>{
+      const body=$('partyNoteBody').value.trim();
+      if(!body)throw new Error('Enter a note before saving.');
+      await change('atlas_place_notes',{body},note);
+      await back();
+    },'submit');
   }
   returnToPlace(id){
     const current=this.places.find(p=>p.id===id);
@@ -451,13 +489,14 @@ export class MapKey {
       await this.saveLocation(form,k,p,changes);
     },'submit');
   }
-  draw(ctx,view){
+  draw(ctx,view,preview=null){
     const size=iconSize(view.cam.zoom),radius=size/2+1;
     const icons=new Map(this.types.map(k=>[k.id,this.icons.get(k.icon_path)]));
     ctx.save();
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     const transform=ctx.getTransform();
-    for(const p of this.places){
+    const places=preview?[...this.places.filter(p=>p.id!==preview.id),preview]:this.places;
+    for(const p of places){
       const [x,y]=view.project(p.x*view.world.w,p.y*view.world.h);
       if(x < -radius||y < -radius||x>view.w+radius||y>view.h+radius)continue;
       const img=icons.get(p.type_id);
