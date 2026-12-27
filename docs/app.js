@@ -9,7 +9,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {linkedNotes} from './links.js';
-import {MapKey,iconSize} from './map-key.js?v=d16dbc242b59';
+import {MapKey,iconSize} from './map-key.js?v=2aa2a4a0a41e';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';

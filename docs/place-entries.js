@@ -41,16 +41,13 @@ export function bindEntryDisclosures(root,expanded){
     else expanded.delete(toggle.dataset.entryToggle);
   });
 }
-export function entryDirectory(enabled,entries,expanded,filter,openOffers){
+export function entryDirectory(enabled,entries,expanded,openOffers){
   const editing=isDM();
   const sections=Object.keys(groups).filter(kind=>enabled.includes(kind))
     .map(kind=>[kind,entries.filter(e=>e.kind===kind)]).filter(([,items])=>editing||items.length);
   if(!sections.length)return '';
-  const chip=(kind,label,count)=>'<button type="button" class="btn" id="filter-'+kind+'" data-entry-filter="'+kind+'" aria-pressed="'+(filter===kind)+'" aria-controls="entryGroups">'+label+' ('+count+')</button>';
-  const filters=editing?'':'<div class="entryFilters" role="group" aria-label="Filter Location Entries">'+chip('all','All',entries.length)+
-    sections.map(([kind,items])=>chip(kind,groups[kind].title,items.length)).join('')+'</div>';
-  return filters+'<div class="entryGroups" id="entryGroups">'+sections.map(([kind,items])=>
-    '<section data-entry-group="'+kind+'" aria-labelledby="group-'+kind+'"'+(editing||filter==='all'||filter===kind?'':' hidden')+'>'+
+  return '<div class="entryGroups">'+sections.map(([kind,items])=>
+    '<section aria-labelledby="group-'+kind+'">'+
     '<div class="entryHeading"><h3 id="group-'+kind+'">'+groups[kind].title+'</h3>'+
     (editing?'<button type="button" class="btn" id="add-'+kind+'" aria-label="Add '+groups[kind].one+'">Add</button>':'')+'</div>'+
     entryList(kind,items,expanded,openOffers)+'</section>').join('')+'</div>';

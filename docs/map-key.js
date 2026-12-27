@@ -1,5 +1,5 @@
 import {confirmRemoval,bindImageRemoval} from './removals.js';
-import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=4cf32e3dea8f';
+import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=a13f5a035b61';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc,imageField,uploadFrom,helpInfo} from './campaign-panel.js';
@@ -96,19 +96,6 @@ export class MapKey {
     this.api=api;
     this.expanded=new Set();this.photos=new PhotoViewer();
     this.openEntries=new Set();bindEntryDisclosures($('referenceContent'),this.openEntries);
-    this.entryFilter='all';
-    $('referenceContent').addEventListener('click',event=>{
-      const filter=event.target.closest('[data-entry-filter]');
-      if(!filter)return;
-      this.entryFilter=filter.dataset.entryFilter;
-      for(const button of filter.parentElement.querySelectorAll('[data-entry-filter]')){
-        button.setAttribute('aria-pressed',String(button===filter));
-      }
-      for(const group of $('entryGroups').children){
-        group.hidden=this.entryFilter!=='all'&&this.entryFilter!==group.dataset.entryGroup;
-        if(!group.hidden)loadImages(group);
-      }
-    });
     $('referenceContent').addEventListener('toggle',e=>{
       if(e.target.isConnected&&e.target.matches('details[data-symbol]:not([data-filtered])')){
         if(e.target.open)this.expanded.add(e.target.dataset.symbol);else this.expanded.delete(e.target.dataset.symbol);
@@ -281,7 +268,7 @@ export class MapKey {
     const k=this.types.find(t=>t.id===place.type_id);
     if(!k)return this.list();
     if(!background){
-      if(this.placeId!==place.id){this.openEntries.clear();this.entryFilter='all'}
+      if(this.placeId!==place.id)this.openEntries.clear();
       this.detailStamp=null;this.placeId=place.id;
       this.show('detail',place.name,'<p>Loading location…</p>',()=>this.list());
     }
@@ -306,7 +293,7 @@ export class MapKey {
     const stamp=JSON.stringify([place.id,place.version,k.version,entries,notes.map(n=>[n.id,n.version])]);
     if(background&&(this.detailStamp===stamp||$('removalDialog').open))return;
     this.detailStamp=stamp;
-    const toggleFocus=background&&document.activeElement?.closest('[data-entry-toggle],[data-entry-filter]')?.id;
+    const toggleFocus=background&&document.activeElement?.closest('[data-entry-toggle]')?.id;
     const offerFocus=background&&document.activeElement?.closest('details[data-offer-key]')?.dataset.offerKey;
     const openOffers=new Set(background?[...$('referenceContent').querySelectorAll('details[data-offer-key][open]')].map(el=>el.dataset.offerKey):[]);
     const focused=background&&document.activeElement?.id==='locationNote';
@@ -320,13 +307,12 @@ export class MapKey {
       (isDM()&&secret?.dm_details?'<h3>DM Only</h3>'+prose(secret.dm_details):'');
     const enabled=place.enabled_fields??k.enabled;
     const visibleEntries=entries.filter(e=>enabled.includes(e.kind)&&Object.hasOwn(groups,e.kind));
-    if(!visibleEntries.some(e=>e.kind===this.entryFilter))this.entryFilter='all';
     const localImage=sections.find(s=>s.kind==='image')?.image_path||null;
     const placePhoto=enabled.includes('image')?(localImage||k.image_path):null;
     if(isDM()&&enabled.includes('image')){
       body+='<div class="entryHeading"><h3>Location Image</h3>'+button('editPlaceImage',localImage?'Edit Location Image':'Add Location Image')+'</div>';
     }
-    body+=photo(placePhoto,place.name+' Location Image')+entryDirectory(enabled,visibleEntries,this.openEntries,this.entryFilter,openOffers);
+    body+=photo(placePhoto,place.name+' Location Image')+entryDirectory(enabled,visibleEntries,this.openEntries,openOffers);
     body+='<div class="helpLine"><h3>Party Notes</h3>'+helpInfo('partyNotesTip','About Party Notes','Each player can save one note per location. Edit your note and select Save My Note again to update it. Everyone in the party can read it.')+'</div>';
     for(const n of notes)body+='<section class="partyNote"><strong>'+esc(accountLabel(n.author_name))+'</strong>'+prose(n.body)+'</section>';
     if(!notes.length)body+=prose('No party notes yet.');
@@ -335,10 +321,10 @@ export class MapKey {
     if(!isDM()&&!campaign.preview)body+='<form id="noteForm">'+area('locationNote','Your Note',this.notePrior?.body,15000)+'<div class="btnrow"><button class="btn primary" type="submit">Save My Note</button>'+(this.notePrior?button('deleteNote','Delete My Note'):'')+'</div></form>';
     this.show('detail',place.name,body,()=>this.list());
     this.photos.sync(visibleEntries,placePhoto);
-    if(toggleFocus)($(toggleFocus)||$('filter-all'))?.focus({preventScroll:true});
+    if(toggleFocus)($(toggleFocus)||$('locatePlace'))?.focus({preventScroll:true});
     if(offerFocus){
       const offer=$('referenceContent').querySelector('details[data-offer-key="'+CSS.escape(offerFocus)+'"]');
-      (offer?.querySelector('summary')||$('filter-all'))?.focus({preventScroll:true});
+      (offer?.querySelector('summary')||$('locatePlace'))?.focus({preventScroll:true});
     }
     if(pending)$('locationNote').value=pending.text;
     if(focused){$('locationNote').focus({preventScroll:true});$('locationNote').setSelectionRange(...cursor)}
