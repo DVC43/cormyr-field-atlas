@@ -28,39 +28,32 @@ export async function entriesFor(place){
 }
 function disclosure(e,open,extra=''){
   return '<button type="button" class="entryToggle" id="toggle-'+esc(e.id)+'" data-entry-toggle="'+esc(e.id)+'" aria-expanded="'+open+'" aria-controls="body-'+esc(e.id)+'">'+
-    '<span><span class="detailLink" data-entry-name>'+esc(titleOf(e))+'</span>'+extra+'</span></button>';
-}
-function setExpanded(toggle,open){
-  toggle.setAttribute('aria-expanded',String(open));
-  const body=$(toggle.getAttribute('aria-controls'));body.hidden=!open;
-  if(open)loadImages(body);
+    '<span><span class="detailLink">'+esc(titleOf(e))+'</span>'+extra+'</span></button>';
 }
 export function bindEntryDisclosures(root,expanded){
   root.addEventListener('click',event=>{
     const toggle=event.target.closest('[data-entry-toggle]');
     if(!toggle)return;
     const open=toggle.getAttribute('aria-expanded')!=='true';
-    setExpanded(toggle,open);
-    if(toggle.closest('.entryView')){
-      if(open)expanded.add(toggle.dataset.entryToggle);else expanded.delete(toggle.dataset.entryToggle);
-    }
+    toggle.setAttribute('aria-expanded',String(open));
+    const body=$(toggle.getAttribute('aria-controls'));body.hidden=!open;
+    if(open){expanded.add(toggle.dataset.entryToggle);loadImages(body)}
+    else expanded.delete(toggle.dataset.entryToggle);
   });
-  // Reveal the invalid field before the browser tries to focus it on submit.
-  root.addEventListener('invalid',event=>{
-    const row=event.target.closest('.entryEditor');
-    const toggle=row?.querySelector('[data-entry-toggle]');
-    if(toggle)setExpanded(toggle,true);
-  },true);
 }
-export function entryDirectory(entries,expanded,filter,openOffers){
-  if(!entries.length)return '';
-  const sections=Object.keys(groups).map(kind=>[kind,entries.filter(e=>e.kind===kind)]).filter(([,items])=>items.length);
+export function entryDirectory(enabled,entries,expanded,filter,openOffers){
+  const editing=isDM();
+  const sections=Object.keys(groups).filter(kind=>enabled.includes(kind))
+    .map(kind=>[kind,entries.filter(e=>e.kind===kind)]).filter(([,items])=>editing||items.length);
+  if(!sections.length)return '';
   const chip=(kind,label,count)=>'<button type="button" class="btn" id="filter-'+kind+'" data-entry-filter="'+kind+'" aria-pressed="'+(filter===kind)+'" aria-controls="entryGroups">'+label+' ('+count+')</button>';
-  return '<div class="entryFilters" role="group" aria-label="Filter Location Entries">'+chip('all','All',entries.length)+
-    sections.map(([kind,items])=>chip(kind,groups[kind].title,items.length)).join('')+'</div>'+
-    '<div class="entryGroups" id="entryGroups">'+sections.map(([kind,items])=>
-      '<section data-entry-group="'+kind+'" aria-labelledby="group-'+kind+'"'+(filter==='all'||filter===kind?'':' hidden')+'>'+
-      '<h3 id="group-'+kind+'">'+groups[kind].title+'</h3>'+entryList(kind,items,expanded,openOffers)+'</section>').join('')+'</div>';
+  const filters=editing?'':'<div class="entryFilters" role="group" aria-label="Filter Location Entries">'+chip('all','All',entries.length)+
+    sections.map(([kind,items])=>chip(kind,groups[kind].title,items.length)).join('')+'</div>';
+  return filters+'<div class="entryGroups" id="entryGroups">'+sections.map(([kind,items])=>
+    '<section data-entry-group="'+kind+'" aria-labelledby="group-'+kind+'"'+(editing||filter==='all'||filter===kind?'':' hidden')+'>'+
+    '<div class="entryHeading"><h3 id="group-'+kind+'">'+groups[kind].title+'</h3>'+
+    (editing?'<button type="button" class="btn" id="add-'+kind+'" aria-label="Add '+groups[kind].one+'">Add</button>':'')+'</div>'+
+    entryList(kind,items,expanded,openOffers)+'</section>').join('')+'</div>';
 }
 function entryList(kind,entries,expanded,openOffers){
   const group=groups[kind];
@@ -94,7 +87,7 @@ function editOffer(group,list,row){
       categories.map(c=>'<option value="'+esc(c)+'" '+(c===o.category?'selected':'')+'>'+esc(categoryName(c))+'</option>').join('')+'</select></label>'+
       '<div class="fieldrow">'+field('Price','price',o.price)+field('Unit','unit',o.unit)+'</div>'+
       field('Availability','availability',o.availability)+textArea('Description','description',o.description,1500)+
-      '<p class="hint">Save the parent entry or location to publish these changes.</p><div class="btnrow">'+
+      '<p class="hint">Save the entry to publish these changes.</p><div class="btnrow">'+
       '<button class="btn primary" type="submit">Save</button><button class="btn" type="submit" value="another">Save &amp; Add Another</button>'+button('cancelOffer','Cancel')+'</div>';
     const name=form.querySelector('[data-field="name"]');name.required=true;name.focus();
     form.querySelector('[data-action="cancelOffer"]').onclick=()=>dialog.close();
@@ -125,38 +118,16 @@ export function entryFields(kind,e){
     '<div class="entryHeading"><h4>'+esc(group.list)+'</h4>'+button('addOffer','Add Item Or Service')+'</div>'+
     '<div class="offerEditors">'+(e.offerings||[]).map(offerRow).join('')+'</div></div>';
 }
-function entryEditor(kind,e){
-  return '<div class="entryEditor" data-id="'+esc(e.id)+'" data-kind="'+kind+'"><div class="entryHeading">'+disclosure(e,Boolean(e.new))+
-    button('removeEntry','Remove '+groups[kind].one)+'</div><div id="body-'+esc(e.id)+'"'+(e.new?'':' hidden')+'>'+entryFields(kind,e)+'</div></div>';
-}
-export function editEntries(kind,entries){
-  return '<section data-edit-group="'+kind+'"><div class="entryHeading"><h3>'+groups[kind].title+'</h3>'+button('addEntry','Add '+groups[kind].one)+'</div>'+
-    '<div class="entryEditors">'+entries.map(e=>entryEditor(kind,e)).join('')+'</div></section>';
-}
-export function bindEntryEditors(form){
-  form.querySelectorAll('[data-clear-image]').forEach(box=>bindImageRemoval(box,box.closest('.entryEditor').querySelector('[data-upload]')));
-  form.addEventListener('click',event=>{
+export function bindEntryEditor(row){
+  bindImageRemoval(row.querySelector('[data-clear-image]'),row.querySelector('[data-upload]'));
+  row.addEventListener('click',event=>{
     const control=event.target.closest('[data-action]');
     if(!control)return;
-    const row=control.closest('.entryEditor');
+    const offer=control.closest('[data-offer]');
     switch(control.dataset.action){
-      case 'addEntry': {
-        const section=control.closest('[data-edit-group]'),kind=section.dataset.editGroup,list=section.querySelector('.entryEditors');
-        list.insertAdjacentHTML('beforeend',entryEditor(kind,{kind,id:crypto.randomUUID(),new:true}));
-        list.lastElementChild.querySelector('input').focus();break;
-      }
-      case 'addOffer':case 'editOffer':editOffer(groups[row.dataset.kind],row.querySelector('.offerEditors'),control.closest('[data-offer]'));break;
-      case 'removeOffer': {
-        const offer=control.closest('[data-offer]');
-        stageRowRemoval(offer,JSON.parse(offer.dataset.offer).name,control);break;
-      }
-      case 'removeEntry':stageRowRemoval(row,row.querySelector('[data-entry-name]').textContent,control);break;
+      case 'addOffer':case 'editOffer':editOffer(groups[row.dataset.kind],row.querySelector('.offerEditors'),offer);break;
+      case 'removeOffer':stageRowRemoval(offer,JSON.parse(offer.dataset.offer).name,control);break;
     }
-  });
-  form.addEventListener('input',event=>{
-    if(!event.target.matches('.entryFields > label > [data-field="name"]'))return;
-    const row=event.target.closest('.entryEditor'),summary=row.querySelector('[data-entry-name]');
-    if(summary)summary.textContent=titleOf({kind:row.dataset.kind,name:event.target.value.trim()});
   });
 }
 export async function readEntry(row,prior){
@@ -167,11 +138,6 @@ export async function readEntry(row,prior){
   const clear=row.querySelector('[data-clear-image]')?.checked,file=row.querySelector('[data-upload]').files[0];
   entry.portrait_path=clear?null:file?await uploadFrom(row.querySelector('[data-upload]')):prior?.portrait_path??null;
   return entry;
-}
-export async function readEntries(section,existing){
-  const entries=[];
-  for(const row of section.querySelectorAll('.entryEditor'))entries.push(await readEntry(row,existing.find(e=>e.id===row.dataset.id)));
-  return entries;
 }
 export function photo(path,label){
   return path?'<button type="button" class="photoButton" aria-label="Enlarge '+esc(label)+'" data-photo="'+esc(path)+'"><img data-media="'+esc(path)+'" alt="'+esc(label)+'" class="keyPhoto"></button>':'';
