@@ -1,5 +1,5 @@
 import {confirmRemoval,bindImageRemoval} from './removals.js';
-import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=a0b5194d08f7';
+import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=bee4dcd5ee56';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc,imageField,uploadFrom,helpInfo} from './campaign-panel.js';
@@ -324,9 +324,11 @@ export class MapKey {
     body+='<div class="helpLine partyNotesHeading"><h3>Party Notes</h3>'+helpInfo('partyNotesTip','About Party Notes','Each player can save one note per location. Edit your note and select Save My Note again to update it. Everyone in the party can read it.')+'</div>';
     for(const n of notes){
       const author=esc(accountLabel(n.author_name));
+      // Keep paragraph breaks in the reader while the editor retains the player's full text.
+      const displayBody=n.body.trim().replace(/\r\n?|[\u2028\u2029]/g,'\n').replace(/\n(?:[^\S\n]*\n){2,}/g,'\n\n');
       body+='<section class="partyNote"><div class="entryHeading"><strong>'+author+'</strong>'+
         (isDM()?'<div class="btnrow">'+button('editNote-'+n.id,'Edit')+button('removeNote-'+n.id,'Delete')+'</div>':'')+
-        '</div>'+prose(n.body)+'</section>';
+        '</div>'+prose(displayBody)+'</section>';
     }
     if(!notes.length)body+=prose('No party notes yet.');
     const own=notes.find(n=>n.author_id===campaign.user.id);

@@ -163,27 +163,72 @@ function managePlayer(member,api){
   });
 }
 function artList(api){
-  const layers=campaign.artwork;
-  const list=layers.map((art,i)=>{
-    const label=art.deleting?'Removal pending':art.revealed?'Players and DM':'DM Only';
-    return '<li><div>'+btn('art-'+i,art.name)+'<small>'+(i===0?'Base · ':'')+label+'</small></div><div class="btnrow">'+
-      (i>0?btn('lower-'+i,'Move Down'):'')+(i+1<layers.length?btn('raise-'+i,'Move Up'):'')+'</div></li>';
-  }).reverse().join('');
   const info=helpInfo('mapLayersHelp','About Map Layers','The lowest visible layer is treated as the base map. Transparent areas of layers added above the base will show the map artwork underneath.');
-  show('Map Layers','<h3>Visible On My Map</h3><div class="layerList" id="dmLayerList"></div><h3>Manage Artwork</h3>'+btn('addArt','Add Artwork')+'<ul class="artStack">'+list+'</ul>',closeSettings,info);
-  api.renderLayerSwitches($('dmLayerList'));
+  show('Map Layers','<div class="artListHeading"><h3>Manage Artwork Layers</h3>'+btn('addArt','Add Artwork')+'</div><div class="layerList" id="dmLayerList"></div>',closeSettings,info);
+  renderLayerList($('dmLayerList'),api);
   run('addArt',()=>artEdit(null,api));
-  async function move(index,delta){
-    const expected=layers.map(a=>a.id),ordered=expected.slice();
-    [ordered[index],ordered[index+delta]]=[ordered[index+delta],ordered[index]];
-    try{checked(await db.rpc('atlas_order_artwork',{expected,ordered}))}
-    finally{await api.refresh();artList(api)}
-  }
-  layers.forEach((art,i)=>{
-    run('art-'+i,()=>artEdit(art,api));
-    if(i>0)run('lower-'+i,()=>move(i,-1));
-    if(i+1<layers.length)run('raise-'+i,()=>move(i,1));
+}
+function orderArrow(id,name,up,disabled){
+  const direction=up?'Up':'Down',label=escape('Move '+name+' '+direction);
+  return '<button type="button" class="layerArrow" id="'+direction+'-'+id+'" data-layer-action="'+direction+'" aria-label="'+label+'" title="'+label+'"'+
+    (disabled?' disabled':'')+'>'+(up?'&uarr;':'&darr;')+'</button>';
+}
+export function renderLayerList(list,api){
+  const manage=isDM()&&list.id==='dmLayerList';
+  const {overlays,visible,baseId}=api.layerState(),loaded=new Set(overlays.map(a=>a.id));
+  const artwork=manage?campaign.artwork:overlays;
+  const rows=artwork.map((art,index)=>{
+    const available=loaded.has(art.id)&&!art.deleting;
+    let name=escape(art.name),arrows='';
+    if(manage){
+      const audience=art.deleting?'Removal pending':art.revealed?'Players and DM':'DM Only';
+      name='<button type="button" class="backbtn detailLink layerName" id="art-'+escape(art.id)+'" data-layer-action="edit">'+name+'</button>'+
+        '<small>'+(art.id===baseId?'Base · ':'')+audience+(!available&&!art.deleting?' · Image unavailable':'')+'</small>';
+      const id=escape(art.id);
+      arrows=orderArrow(id,art.name,true,index===artwork.length-1)+orderArrow(id,art.name,false,index===0);
+    }
+    return layerRow(art,name,arrows,available,visible);
   });
+  if(manage)rows.reverse();
+  for(const [id,name,items] of [['borders','Borders',campaign.mapSettings?.borders],['roads','Highways, Roads, And Trails',campaign.mapSettings?.roads],['labels','Map Labels',campaign.mapSettings?.map_labels]]){
+    if(items?.length)rows.push(layerRow({id,name},name,'',true,visible));
+  }
+  const focusId=list.contains(document.activeElement)?document.activeElement.id:null;
+  list.innerHTML=rows.length?'<ul>'+rows.join('')+'</ul>':'<p class="hint">No map layers are available.</p>';
+  if(focusId){
+    const previous=$(focusId);
+    const target=previous&&!previous.disabled?previous:previous?.closest('li')?.querySelector('.layerName')||list.closest('dialog').querySelector('.dialogHead .iconbutton');
+    target.focus({preventScroll:true});
+  }
+  list.onclick=async event=>{
+    const control=event.target.closest('button[data-layer-action]');
+    if(!control||control.disabled)return;
+    const id=control.closest('[data-layer-id]').dataset.layerId,action=control.dataset.layerAction;
+    if(action==='toggle'){api.toggleLayer(id);renderLayerList(list,api);return}
+    if(!manage||!isDM())return;
+    const index=artwork.findIndex(art=>art.id===id);
+    if(index<0)return;
+    if(action==='edit'){artEdit(artwork[index],api);return}
+    await moveArtwork(list,api,artwork,index,action==='Up'?1:-1);
+  };
+}
+async function moveArtwork(list,api,artwork,index,delta){
+  const expected=artwork.map(a=>a.id),ordered=expected.slice(),next=index+delta;
+  if(list.getAttribute('aria-busy')==='true'||next<0||next>=ordered.length)return;
+  [ordered[index],ordered[next]]=[ordered[next],ordered[index]];
+  list.setAttribute('aria-busy','true');status('');
+  try{checked(await db.rpc('atlas_order_artwork',{expected,ordered}))}
+  catch(err){if(list.isConnected)status(err.message)}
+  finally{
+    try{await api.refresh()}catch(err){if(list.isConnected)status(err.message)}
+    list.removeAttribute('aria-busy');
+  }
+}
+function layerRow(layer,nameHTML,arrows,available,visible){
+  const id=escape(layer.id),name=escape(layer.name);
+  return '<li class="layerRow" data-layer-id="'+id+'">'+window.atlasIcon('map')+'<div class="layerInfo">'+nameHTML+'</div>'+arrows+
+    '<button type="button" class="layerToggle" role="switch" id="visibility-'+id+'" data-layer-action="toggle" aria-label="Show '+name+' on my map" aria-checked="'+
+    Boolean(available&&visible[layer.id])+'"'+(available?'':' disabled')+'><span class="switch" aria-hidden="true"></span></button></li>';
 }
 function artEdit(art,api){
   const coords=[['x','Left Offset (%)',0,-100,100],['y','Top Offset (%)',0,-100,100],['width','Width (%)',100,.1,300],['height','Height (%)',100,.1,300],['opacity','Opacity (%)',100,0,100]];
