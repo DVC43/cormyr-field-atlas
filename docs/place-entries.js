@@ -26,10 +26,6 @@ export async function entriesFor(place){
     if(page.length<250)return entries;
   }
 }
-function disclosure(e,open,extra=''){
-  return '<button type="button" class="entryToggle" id="toggle-'+esc(e.id)+'" data-entry-toggle="'+esc(e.id)+'" aria-expanded="'+open+'" aria-controls="body-'+esc(e.id)+'">'+
-    '<span><span class="detailLink">'+esc(titleOf(e))+'</span>'+extra+'</span></button>';
-}
 export function bindEntryDisclosures(root,expanded){
   root.addEventListener('click',event=>{
     const toggle=event.target.closest('[data-entry-toggle]');
@@ -49,17 +45,20 @@ export function entryDirectory(enabled,entries,expanded,openOffers){
   return '<div class="entryGroups">'+sections.map(([kind,items])=>
     '<section aria-labelledby="group-'+kind+'">'+
     '<div class="entryHeading"><h3 id="group-'+kind+'">'+groups[kind].title+'</h3>'+
-    (editing?'<button type="button" class="btn" id="add-'+kind+'" aria-label="Add '+groups[kind].one+'">Add</button>':'')+'</div>'+
+    (editing?'<button type="button" class="btn" id="add-'+kind+'" aria-label="Add '+groups[kind].one+'">+ Add</button>':'')+'</div>'+
     entryList(kind,items,expanded,openOffers)+'</section>').join('')+'</div>';
 }
 function entryList(kind,entries,expanded,openOffers){
   const group=groups[kind];
   return entries.map(e=>{
-    const open=expanded.has(e.id),name=titleOf(e);
-    const extra=(e.summary?'<small>'+esc(group.summary)+' · '+esc(e.summary)+'</small>':'')+(isDM()&&!e.revealed?'<small>DM Only</small>':'');
-    return '<div class="entryView"><div class="entryHeading">'+disclosure(e,open,extra)+
-      (isDM()?'<button type="button" class="btn" data-edit-entry="'+esc(e.id)+'" aria-label="Edit '+esc(name)+'">Edit</button>':'')+'</div>'+
-      '<div class="entryContent" id="body-'+esc(e.id)+'"'+(open?'':' hidden')+'>'+
+    const open=expanded.has(e.id),name=titleOf(e),id=esc(e.id);
+    const summary=(e.summary?'<small>'+esc(group.summary)+' · '+esc(e.summary)+'</small>':'')+(isDM()&&!e.revealed?'<small>DM Only</small>':'');
+    return '<div class="entryView"><div class="entryHeading">'+
+      '<button type="button" class="entryToggle" id="toggle-'+id+'" data-entry-toggle="'+id+'" aria-expanded="'+open+'" aria-controls="body-'+id+'"'+
+      (summary?' aria-label="'+esc(name)+'" aria-describedby="summary-'+id+'"':'')+'><span class="detailLink">'+esc(name)+'</span></button>'+
+      (isDM()?'<button type="button" class="btn" data-edit-entry="'+id+'" aria-label="Edit '+esc(name)+'">Edit</button>':'')+'</div>'+
+      (summary?'<label class="entrySummary" id="summary-'+id+'" for="toggle-'+id+'">'+summary+'</label>':'')+
+      '<div class="entryContent" id="body-'+id+'"'+(open?'':' hidden')+'>'+
       photo(e.portrait_path,name+(kind==='npcs'?' portrait':' image'))+
       (e.details?'<p class="noteText">'+linkedNotes(e.details,esc)+'</p>':'')+offerings(group,e,openOffers)+
       (!e.portrait_path&&!e.details&&!e.offerings?.length?'<p class="hint">No additional details.</p>':'')+'</div></div>';
