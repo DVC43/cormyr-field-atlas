@@ -1,5 +1,5 @@
 import {confirmRemoval,bindImageRemoval} from './removals.js';
-import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=a13f5a035b61';
+import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=a0b5194d08f7';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc,imageField,uploadFrom,helpInfo} from './campaign-panel.js';
