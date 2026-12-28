@@ -47,7 +47,7 @@
 #referenceContent table{width:100%;border-collapse:collapse;text-align:left}
 #referenceContent th,#referenceContent td{padding:.35rem;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 #referenceContent td input{min-width:6rem}
-#referenceContent .partyNote .noteText{white-space:pre-line;overflow-wrap:anywhere;max-block-size:min(14rem,40vh);overflow:auto}
+#referenceContent .partyNote .noteText{white-space:pre-line;overflow-wrap:anywhere;max-block-size:7.75em;max-block-size:5lh;overflow:auto}
 #referenceContent .partyNote{border-left:2px solid var(--line);padding-left:.7rem}
 #referenceContent .savedRow{width:100%}
 #keyStatus:empty{display:none}
@@ -163,7 +163,12 @@
 dialog :is(form,fieldset,label){min-inline-size:0}
 dialog label:has(> :is(textarea,input:not([type=checkbox],[type=radio]),select)){grid-template-columns:minmax(0,1fr)}
 dialog :is(input,textarea,select){min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
-dialog textarea{resize:vertical;max-block-size:min(26rem,55dvh);overflow:auto}
+dialog textarea,#panel .editor textarea{resize:vertical;max-block-size:min(26rem,55dvh);overflow:auto}
+#panel .editor label:has(>textarea){grid-template-columns:minmax(0,1fr)}
+#panel .editor textarea{min-inline-size:0;max-inline-size:100%;box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere}
+#addPlayer>.btn{margin-top:.75rem}
+.currentPlayers{border-top:1px solid var(--line);margin-top:1rem;padding-top:.75rem}
+.currentPlayers h3{margin:0 0 .5rem}
 #referenceDialog.locationDetail{width:min(68rem,94vw)}
 .entryGroups{--column-gap:1.75rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:.75rem var(--column-gap);align-items:start}
 .entryAction{flex:none;min-height:1.75rem}
