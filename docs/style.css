@@ -195,11 +195,15 @@ dialog textarea,#panel .editor textarea{resize:vertical;max-block-size:min(26rem
 .entryGroups .entryContent>p{margin:.25rem 0}
 .offeringGroup h5{margin:.55rem 0 .1rem;color:var(--green);font-size:.9rem}
 .offerList{margin:0}
-.offerList li{padding:.25rem 0;border-bottom:1px solid var(--line);line-height:1.4}
-.offerList summary{cursor:pointer}
+.offerList li{padding:.25rem 0;padding-inline-start:1em;border-bottom:1px solid var(--line);line-height:1.4;overflow-wrap:anywhere}
+.offerList summary{position:relative;display:block;cursor:pointer;list-style:none;text-decoration:none}
+.offerList summary::-webkit-details-marker{display:none}
+.offerList summary::before{content:"";position:absolute;inset-inline-start:-.9em;top:.43em;border-block:.28em solid transparent;border-inline-start:.44em solid currentColor}
+.offerList details[open]>summary::before{transform:rotate(90deg)}
 .offerList summary strong{text-decoration:underline;text-underline-offset:2px}
 .offerList summary:focus-visible{outline:3px solid #c48b35;outline-offset:2px}
-.offerList .offerTerms{color:var(--muted)}
+.offerTerms{display:flex;flex-wrap:wrap;column-gap:.3em;color:var(--muted);font-size:.9em}
+.offerTerms>span{max-inline-size:100%}
 .offerList .noteText{margin:.25rem 0 0}
 @media(max-width:63.99rem){
   .entryGroups{grid-template-columns:repeat(auto-fit,minmax(calc((100% - var(--column-gap))/2),1fr))}

@@ -152,8 +152,12 @@ function offerings(group,entry,openOffers){
   rows.forEach((offer,i)=>{
     const category=offer.category||'';
     if(!categories.has(category))categories.set(category,[]);
-    const terms=[offer.price,offer.unit,offer.availability].filter(Boolean).join(' · ');
-    let row='<strong>'+esc(offer.name)+'</strong>'+(terms?'<span class="offerTerms"> · '+esc(terms)+'</span>':'');
+    const terms=[offer.price,offer.unit,offer.availability].map(value=>String(value??'').trim()).filter(Boolean);
+    let row='<strong>'+esc(offer.name)+'</strong>';
+    if(terms.length){
+      const fields=terms.map((value,index)=>'<span>'+(index?'·&nbsp;':'')+esc(value)+'</span>');
+      row+='<span class="offerTerms">'+fields.join(' ')+'</span>';
+    }
     if(offer.description?.trim()){
       const key=JSON.stringify([entry.id,i,category,offer.name]);
       row='<details data-offer-key="'+esc(key)+'"'+(openOffers.has(key)?' open':'')+'><summary>'+row+'</summary>'+
