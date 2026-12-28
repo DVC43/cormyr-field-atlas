@@ -93,9 +93,12 @@ export class MapTokens {
   details(t,background=false){
     this.proposal=null;
     const canPlan=t.kind==='party'&&!campaign.preview;
-    this.api.showPanel(t.name,'<div id="tokenDetails" data-id="'+escape(t.id)+'"><div class="tokenIdentity">'+badge(t)+escape(frames[t.kind].name)+(isDM()?' · '+visibilityNames[t.visibility]:'')+'</div><div class="btnrow">'+
-      button('tokenLocate','Show On Map')+(canPlan?button('tokenPlanFrom','Plan Trip From Here'):'')+
-      (isDM()?button('tokenMove','Move')+button('tokenEdit','Edit')+button('tokenDelete','Delete','danger'):'')+'</div></div>',()=>this.list(),'Map Tokens',background);
+    const group=t.kind==='unknown'?'Map Token':frames[t.kind].name;
+    const metadata=[group,isDM()?visibilityNames[t.visibility]:'',campaign.preview?'Player Preview · Read Only':''].filter(Boolean).join(' · ');
+    this.api.showSheet({id:t.id,title:t.name,icon:badge(t),metadata,
+      shared:button('tokenLocate','Show On Map')+(canPlan?button('tokenPlanFrom','Plan Trip From Here'):''),
+      edits:isDM()?button('tokenEdit','Edit')+button('tokenMove','Move')+button('tokenDelete','Delete','danger'):''
+    },()=>{this.list();$('tokenRow'+t.id)?.focus()},background);
     run('tokenLocate',()=>this.api.locate(t));
     if(canPlan)run('tokenPlanFrom',()=>this.api.planFrom(t));
     if(!isDM())return;

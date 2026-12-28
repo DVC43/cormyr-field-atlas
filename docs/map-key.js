@@ -1,6 +1,6 @@
 import {focusAfterRefresh} from './panel-focus.js';
 import {confirmRemoval,bindImageRemoval} from './removals.js';
-import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=bee4dcd5ee56';
+import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=70e02862c0ea';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc,imageField,uploadFrom,helpInfo} from './campaign-panel.js';

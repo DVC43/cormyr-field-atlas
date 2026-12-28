@@ -10,7 +10,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {linkedNotes} from './links.js';
-import {MapKey,iconSize} from './map-key.js?v=1361e2786f83';
+import {MapKey,iconSize} from './map-key.js?v=140b6355e485';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -119,9 +119,9 @@ function regionHead(){
    '<img src="./assets/cormyr-crest.webp?v=eb4f1992c992" alt="Crest of Cormyr" width="190" height="222"></button></div></div>';
 }
 const collections={
- markers:{title:'Markers',icon:'pin',action:'newMarker',button:'Add A Marker',help:'Add custom markers with notes to the map. After adding they can be edited and moved by the creator.'},
- routes:{title:'Routes',icon:'route',action:'newRoute',button:'Trace A Route',help:'Add custom routes to the map. After adding they can be edited and moved by the creator.'},
- notes:{title:'Field Journal',icon:'book',action:'newNote',button:'Add A Journal',help:'Add notes to keep track of events and details. After adding the creator can edit or delete them.'}
+ markers:{kind:'Marker',title:'Markers',icon:'pin',action:'newMarker',button:'Add A Marker',help:'Add custom markers with notes to the map. After adding they can be edited and moved by the creator.'},
+ routes:{kind:'Route',title:'Routes',icon:'route',action:'newRoute',button:'Trace A Route',help:'Add custom routes to the map. After adding they can be edited and moved by the creator.'},
+ notes:{kind:'Journal Entry',title:'Field Journal',icon:'book',action:'newNote',button:'Add A Journal',help:'Add notes to keep track of events and details. After adding the creator can edit or delete them.'}
 };
 function workspaceTitle(){return collections[workspace]?.title||'Atlas'}
 const noteDateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium'});
@@ -144,32 +144,34 @@ function collectionPanel(type){
  if(!campaign.preview)html+='<div class="btnrow">'+iconBtn(action,'plus',button)+'</div>';
  return html+'</section>';
 }
-function savedMapSheet(type,item){
- const marker=type==='markers';
- const canEdit=canEditJournal(item);
- const kind=marker?'Marker':'Route';
- const author=esc(accountLabel(item.owner_email));
- const access=campaign.preview?' · Player Preview · Read Only':canEdit?'':' · Read Only';
- const shared=iconBtn('locate',null,'Show On Map')+
+function sheetHeader({title,icon,metadata,shared,edits,preference=''},back){
+ return '<header class="editHead recordHead">'+panelBack(back)+
+   '<div class="locationIdentity">'+icon+'<h2 id="recordTitle" tabindex="-1">'+esc(title)+'</h2></div>'+
+   '<p class="hint">'+metadata+'</p>'+
+   (shared?'<div class="btnrow">'+shared+'</div>':'')+
+   (edits?'<div class="btnrow">'+edits+'</div>':'')+preference+'</header>';
+}
+function journalSheet(type,item){
+ const note=type==='notes',marker=type==='markers',canEdit=canEditJournal(item);
+ const metadata=[collections[type].kind,esc(accountLabel(item.owner_email)),note?noteDate(item):'',
+   campaign.preview?'Player Preview':'',canEdit?'':'Read Only'].filter(Boolean).join(' · ');
+ const shared=note?'':iconBtn('locate',null,'Show On Map')+
    (marker&&!campaign.preview?iconBtn('planFromMarker',null,'Plan Trip From Here'):'');
  const edits=canEdit?iconBtn('edit',null,'Edit')+(marker?iconBtn('moveSaved',null,'Move'):'')+
    iconBtn('remove',null,'Delete','danger'):'';
+ const header=sheetHeader({title:item.name,icon:ic(collections[type].icon),metadata,shared,edits,
+   preference:note?'':mapVisibilityControl(item)},collections[type].title);
  let body='';
- if(marker){
-   if(item.note)body='<h3>Notes</h3><p class="noteText">'+linkedNotes(item.note,esc)+'</p>';
- }else{
+ if(type==='routes'){
    displayedEstimate=estimate(item);
    const mode=item.journey?.profile.name||oldModes[item.mode];
    body='<p class="hint">'+esc(mode)+' · '+number(item.pace)+' mph</p>'+
      routeResults(displayedEstimate,item)+tokenMoveAction(item);
+ }else if(item.note){
+   body=(marker?'<h3>Notes</h3>':'')+'<p class="noteText">'+linkedNotes(item.note,esc)+'</p>';
  }
- return '<article aria-labelledby="savedMapTitle"><header class="editHead savedMapHead">'+panelBack(collections[type].title)+
-   '<div class="locationIdentity">'+ic(collections[type].icon)+'<h2 id="savedMapTitle" tabindex="-1">'+esc(item.name)+'</h2></div>'+
-   '<p class="hint">'+kind+(author?' · '+author:'')+access+'</p>'+
-   '<div class="btnrow">'+shared+'</div>'+
-   (edits?'<div class="btnrow">'+edits+'</div>':'')+
-   mapVisibilityControl(item)+'</header>'+
-   (body?'<div class="editor savedMapBody">'+body+'</div>':'')+'</article>';
+ return '<article aria-labelledby="recordTitle">'+header+
+   (body?'<div class="editor recordBody">'+body+'</div>':'')+'</article>';
 }
 function getSelected(){return selected?journal[selected.type].find(r=>r.id===selected.id):null}
 function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive');const messages={tokenPick:tokens.picking?'Select a map position for '+tokens.picking.name+'. Press Escape to cancel.':'Choose a map position.',follow:followStart===null?'Select the boarding point on the river.':'Select the landing point on the same river.',keyPlace:'Drag the icon or select a destination. Press Escape to cancel.',place:'Click the map to place your marker.',move:'Click the new marker location.',route:'Click along the journey to trace a route.'};el.hidden=!action;el.textContent=messages[action]||'';
@@ -217,17 +219,9 @@ function renderPanel(){
  else if(screen==='detail'){
    const item=getSelected();
    if(!item){setScreen(workspace);return}
-   if(selected.type==='notes'){
-     const canEdit=canEditJournal(item);
-     let html=editHead(item.name,'',workspaceTitle())+'<div class="editor">';
-     if(item.note)html+='<p class="noteText">'+linkedNotes(item.note,esc)+'</p>';
-     html+='<p class="hint">'+esc(accountLabel(item.owner_email))+' · '+noteDate(item)+(canEdit?'':' · Read only')+'</p>';
-     if(canEdit)html+='<div class="btnrow">'+iconBtn('edit','edit','Edit')+'</div><hr class="divider"><div class="btnrow">'+iconBtn('remove','trash','Delete','danger')+'</div>';
-     setReadContent(panel,html+'</div>');
-   }else{
-     setReadContent(panel,savedMapSheet(selected.type,item));
-     panel.querySelector('[data-act="locate"]').disabled=hiddenJournalIds.has(item.id);
-   }
+   setReadContent(panel,journalSheet(selected.type,item));
+   const locate=panel.querySelector('[data-act="locate"]');
+   if(locate)locate.disabled=hiddenJournalIds.has(item.id);
  }
  if(screen==='marker'||screen==='route')bindColorField(screen+'Color',color=>{draft.color=color;invalidate(false)});
  panel.querySelectorAll('form button[data-act]').forEach(b=>b.type='button');updatePrompt();
@@ -545,7 +539,7 @@ function detail(type,id,locate=false){
  workspace=type;screen='detail';selected={type,id};action=null;draft=null;
  if(locate&&!hiddenJournalIds.has(id))centerItem();
  renderPanel();invalidate(false);
- const heading=$('savedMapTitle');
+ const heading=$('recordTitle');
  if(heading){
    mobilePanel(true);$('sidebar').scrollTop=0;
    heading.focus({preventScroll:true});
@@ -612,7 +606,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[da
  if(btn.dataset.open){detail(btn.dataset.open,btn.dataset.id,true);return}const it=getSelected();
  if((act==='edit'||act==='moveSaved')&&(!it||!canEditJournal(it)))return;
  if(act==='moveSaved'&&selected.type!=='markers')return;
- if(act==='back'&&screen==='detail'&&selected.type!=='notes'){
+ if(act==='back'&&screen==='detail'){
    const {type,id}=selected;
    setScreen(type);panel.querySelector('[data-open][data-id="'+CSS.escape(id)+'"]')?.focus();return;
  }
@@ -972,11 +966,12 @@ async function moveJourneyToken(btn){
  }catch(err){notify(err.message)}finally{btn.disabled=false}
 }
 let tokenBack=null;
-function showTokenPanel(title,body,back,backLabel,background=false){
+const tokenStatus='<p class="hint" role="status" id="tokenStatus"></p>';
+function renderTokenPanel(html,back,background){
  const restore=background&&focusAfterRefresh(panel);
  workspace='atlas';screen='tokens';tokenBack=back;
  selected=null;draft=null;action=null;hover=null;tokenJourney=null;
- panel.innerHTML=editHead(title,'',backLabel)+'<section id="tokenPanel" class="editor">'+body+'<p class="hint" role="status" id="tokenStatus"></p></section>';
+ panel.innerHTML=html;
  renderPanel();invalidate(false);
  if(background){
    restore();
@@ -986,7 +981,14 @@ function showTokenPanel(title,body,back,backLabel,background=false){
  }
 }
 const tokens=new MapTokens({
- showPanel:showTokenPanel,home:()=>setScreen('atlas'),
+ showPanel(title,body,back,backLabel,background=false){
+   renderTokenPanel(editHead(title,'',backLabel)+'<section id="tokenPanel" class="editor">'+body+tokenStatus+'</section>',back,background);
+ },
+ showSheet(record,back,background){
+   renderTokenPanel('<article id="tokenDetails" data-id="'+esc(record.id)+'" aria-labelledby="recordTitle">'+
+     sheetHeader(record,'Map Tokens')+tokenStatus+'</article>',back,background);
+ },
+ home:()=>setScreen('atlas'),
  planFrom:t=>openTripPlanner('token-'+t.id,()=>$('campaignDialog').close()),
  refresh:refreshCampaign,redraw:()=>invalidate(false),notify,
  locate(t){markLocated('token',t.id);view.centerOn(t.x*world.w,t.y*world.h);mobilePanel(false);invalidate()},
