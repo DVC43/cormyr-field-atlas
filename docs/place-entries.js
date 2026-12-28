@@ -53,15 +53,15 @@ function entryList(kind,entries,expanded,openOffers){
   return entries.map(e=>{
     const open=expanded.has(e.id),name=titleOf(e),id=esc(e.id);
     const summary=(e.summary?'<small>'+esc(group.summary)+' · '+esc(e.summary)+'</small>':'')+(isDM()&&!e.revealed?'<small>DM Only</small>':'');
-    return '<div class="entryView"><div class="entryHeading">'+
+    return '<article class="entryView" aria-labelledby="name-'+id+'"><header class="entrySheetHead"><div class="entryHeading"><h4 class="entryName">'+
       '<button type="button" class="entryToggle" id="toggle-'+id+'" data-entry-toggle="'+id+'" aria-expanded="'+open+'" aria-controls="body-'+id+'"'+
-      (summary?' aria-label="'+esc(name)+'" aria-describedby="summary-'+id+'"':'')+'><span class="detailLink">'+esc(name)+'</span></button>'+
+      (summary?' aria-label="'+esc(name)+'" aria-describedby="summary-'+id+'"':'')+'><span id="name-'+id+'" class="detailLink">'+esc(name)+'</span></button></h4>'+
       (isDM()?'<button type="button" class="backbtn detailLink entryAction" data-edit-entry="'+id+'" aria-label="Edit '+esc(name)+'">Edit</button>':'')+'</div>'+
       (summary?'<label class="entrySummary" id="summary-'+id+'" for="toggle-'+id+'">'+summary+'</label>':'')+
-      '<div class="entryContent" id="body-'+id+'"'+(open?'':' hidden')+'>'+
+      '</header><div class="entryContent" id="body-'+id+'"'+(open?'':' hidden')+'>'+
       photo(e.portrait_path,name+(kind==='npcs'?' portrait':' image'))+
       (e.details?'<p class="noteText">'+linkedNotes(e.details,esc)+'</p>':'')+offerings(group,e,openOffers)+
-      (!e.portrait_path&&!e.details&&!e.offerings?.length?'<p class="hint">No additional details.</p>':'')+'</div></div>';
+      (!e.portrait_path&&!e.details&&!e.offerings?.length?'<p class="hint">No additional details.</p>':'')+'</div></article>';
   }).join('');
 }
 const categoryNames={Goods:'Goods',Service:'Services',Food:'Food',Drink:'Drinks',Special:'Specials',Room:'Rooms',Meal:'Meals'};
@@ -162,7 +162,7 @@ function offerings(group,entry,openOffers){
     categories.get(category).push('<li>'+row+'</li>');
   });
   return [...categories].filter(([,items])=>items.length).map(([category,items])=>
-    '<div class="offeringGroup"><h4>'+esc(categoryName(category))+'</h4><ul class="offerList">'+items.join('')+'</ul></div>').join('');
+    '<div class="offeringGroup"><h5>'+esc(categoryName(category))+'</h5><ul class="offerList">'+items.join('')+'</ul></div>').join('');
 }
 export class PhotoViewer {
   constructor(){

@@ -138,7 +138,11 @@
 .entryHeading>.btn{flex:none}
 .entryView{border-top:1px solid var(--line);padding:.35rem 0}
 .entryToggle{display:flex;align-items:baseline;gap:.45rem;min-width:0;padding:.5rem 0;text-align:start;overflow-wrap:anywhere}
-.entryToggle:only-child{flex:1}
+.entrySheetHead .entryName{min-width:0;margin:0;font:inherit}
+.entryName .entryToggle{max-width:100%}
+.entryName:only-child,.entryName:only-child .entryToggle{width:100%}
+.entrySheetHead:has([aria-expanded="true"]){border-bottom:1px solid var(--line);padding-bottom:.35rem;margin-bottom:.3rem}
+.entryToggle[aria-expanded="true"] .detailLink{font:1.15rem/1.2 var(--serif)}
 .entryToggle::before{content:"";flex:none;border-block:.3em solid transparent;border-inline-start:.45em solid currentColor}
 .entryToggle[aria-expanded=true]::before{transform:rotate(90deg)}
 #referenceContent .entrySummary{display:block;margin:0;padding-inline-start:calc(.45em + .45rem);color:var(--muted);cursor:pointer}
@@ -155,14 +159,16 @@
 .locationTitleRow,.locationIdentity{display:flex;align-items:center;gap:.6rem}
 .locationTitleRow{justify-content:space-between;flex-wrap:wrap;margin-right:.5rem}
 .locationIdentity{min-width:0;max-width:100%;overflow-wrap:anywhere}
-.savedMapHead .locationIdentity{margin:.85rem 0 .3rem;clear:both}
-.savedMapHead h2{margin:0;min-width:0}
-.savedMapHead .locationIdentity>.ico{width:1.5rem;height:1.5rem;color:var(--green)}
-.savedMapHead .hint{overflow-wrap:anywhere}
-.savedMapHead .btnrow{gap:.4rem;margin-top:.55rem}
-.savedMapHead .btn{min-height:35px;padding:7px 9px;font-size:13px;gap:5px}
-.savedMapHead .journalVisibility{margin-top:.25rem}
-.savedMapBody .noteText{margin:0}
+.recordHead .locationIdentity{margin:.85rem 0 .3rem;clear:both}
+.recordHead h2{margin:0;min-width:0}
+.recordHead .locationIdentity>.ico{width:1.5rem;height:1.5rem;color:var(--green)}
+.recordHead .tokenBadge{width:2.5rem;height:2.5rem;flex:none}
+#tokenDetails #tokenStatus:not(:empty){padding:.75rem 1.3rem}
+.recordHead .hint{overflow-wrap:anywhere}
+.recordHead .btnrow{gap:.4rem;margin-top:.55rem}
+.recordHead .btn{min-height:35px;padding:7px 9px;font-size:13px;gap:5px}
+.recordHead .journalVisibility{margin-top:.25rem}
+.recordBody .noteText{margin:0}
 #locationIcon img{display:block}
 #referenceDialog.locationDetail h2{margin:0}
 #locationActions.btnrow{flex-wrap:wrap;overflow:visible}
@@ -187,7 +193,7 @@ dialog textarea,#panel .editor textarea{resize:vertical;max-block-size:min(26rem
 .entryGroups h3{margin:0}
 .entryGroups .entryContent{padding:.1rem 0 .45rem .85rem}
 .entryGroups .entryContent>p{margin:.25rem 0}
-.offeringGroup h4{margin:.55rem 0 .1rem;color:var(--green);font-size:.9rem}
+.offeringGroup h5{margin:.55rem 0 .1rem;color:var(--green);font-size:.9rem}
 .offerList{margin:0}
 .offerList li{padding:.25rem 0;border-bottom:1px solid var(--line);line-height:1.4}
 .offerList summary{cursor:pointer}
