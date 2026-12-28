@@ -1,3 +1,4 @@
+import {focusAfterRefresh} from './panel-focus.js';
 import {confirmRemoval,bindImageRemoval} from './removals.js';
 import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=bee4dcd5ee56';
 import {referenceURL,linkedNotes} from './links.js';
@@ -49,13 +50,13 @@ function placementList(places,editing){
   return '<ul>'+rows.join('')+'</ul>';
 }
 
-function legendCard(k,i,places,filtered,expandedKey){
-  const titleId='legendKey-'+i,panelId='legendPlaces-'+i;
+function legendCard(k,places,filtered,expandedKey){
+  const titleId='legendKey-'+esc(k.id),panelId='legendPlaces-'+esc(k.id);
   let disclosure='',panel='';
   if(places.length){
     const label='View Locations ('+places.length+')',list=placementList(places,true);
     if(filtered){
-      disclosure='<details class="symbolLocations" open><summary>'+label+'</summary>'+list+'</details>';
+      disclosure='<details class="symbolLocations" open><summary id="locations-'+esc(k.id)+'">'+label+'</summary>'+list+'</details>';
     }else{
       const open=expandedKey===String(k.id);
       disclosure='<button type="button" class="backbtn detailLink legendDisclosure" aria-controls="'+panelId+'" aria-expanded="'+open+'" data-legend-key="'+esc(k.id)+'">'+label+'</button>';
@@ -65,7 +66,7 @@ function legendCard(k,i,places,filtered,expandedKey){
   }
   return '<section class="legendCard" aria-labelledby="'+titleId+'"><header>'+image(k.icon_path,'','keyIcon')+
     '<h3 id="'+titleId+'">'+esc(k.label)+'</h3></header>'+(k.details?prose(k.details):'')+
-    '<div class="legendActions">'+button('editType-'+i,'Edit')+button('placeType-'+i,'Place On Map')+'</div>'+disclosure+'</section>'+panel;
+    '<div class="legendActions">'+button('editType-'+esc(k.id),'Edit')+button('placeType-'+esc(k.id),'Place On Map')+'</div>'+disclosure+'</section>'+panel;
 }
 
 function listen(id,handler,event='click'){
@@ -120,10 +121,15 @@ export class MapKey {
       this.api.loadIcon(k.icon_path).then(img=>{this.icons.set(k.icon_path,img);this.api.redraw()}).catch(()=>this.icons.delete(k.icon_path));
     }
     if(!$('referenceDialog').open||$('removalDialog').open)return;
-    if(this.page==='legend'&&this.listStamp!==this.stamp())this.legendResults();
+    if(this.page==='legend'&&this.listStamp!==this.stamp()){
+      const restore=focusAfterRefresh($('referenceDialog'),'#legendSearch');this.legendResults();restore();
+    }
     if(this.page==='detail'){
       const place=this.places.find(p=>p.id===this.placeId);
-      if(!place){this.list();return}
+      if(!place){
+        const restore=focusAfterRefresh($('referenceDialog'),'#legendSearch');
+        this.list();restore();return;
+      }
       this.detail(place,true).catch(err=>this.api.notify(err.message));
     }
   }
@@ -175,16 +181,16 @@ export class MapKey {
       locationsByType.get(p.type_id).push(p);
     }
     let body='';
-    for(const [i,k] of this.types.entries()){
+    for(const k of this.types){
       const places=locationsByType.get(k.id)||[];
       if(filtered&&!places.length)continue;
       if(editing){
-        body+=legendCard(k,i,places,filtered,this.expandedKey);
+        body+=legendCard(k,places,filtered,this.expandedKey);
         continue;
       }
       if(!query&&k.show_in_player_legend===false)continue;
       const locations=places.length?'<details class="symbolLocations" data-symbol="'+esc(k.id)+'" '+
-        (filtered?'open data-filtered':this.expanded.has(k.id)?'open':'')+'><summary>View Locations ('+places.length+')</summary>'+placementList(places,false)+'</details>':'';
+        (filtered?'open data-filtered':this.expanded.has(k.id)?'open':'')+'><summary id="locations-'+esc(k.id)+'">View Locations ('+places.length+')</summary>'+placementList(places,false)+'</details>':'';
       body+='<section class="keyItem">'+image(k.icon_path,'','keyIcon')+'<div><h3>'+esc(k.label)+'</h3>'+
         (k.details?prose(k.details):'')+locations+'</div></section>';
     }
@@ -213,17 +219,18 @@ export class MapKey {
         $(toggle.getAttribute('aria-controls')).hidden=!open;
       };
     }
-    this.types.forEach((k,i)=>{
+    this.types.forEach(k=>{
       if(filtered&&!locationsByType.has(k.id))return;
-      listen('editType-'+i,()=>this.editType(k));
-      listen('placeType-'+i,()=>this.choose((x,y)=>this.editPlace(k,{x,y}),{type_id:k.id}));
+      listen('editType-'+k.id,()=>this.editType(k));
+      listen('placeType-'+k.id,()=>this.choose((x,y)=>this.editPlace(k,{x,y}),{type_id:k.id}));
     });
   }
   locate(place){
     $('referenceDialog').close();
     this.api.locate(place);
   }
-  choose(callback,place){
+  async choose(callback,place){
+    if(!await this.api.canLeaveJournal())return;
     this.onPick=callback;
     $('referenceDialog').close();
     this.api.choosePoint(place);
@@ -299,7 +306,7 @@ export class MapKey {
     const stamp=JSON.stringify([place.id,place.version,k.version,entries,notes.map(n=>[n.id,n.version])]);
     if(background&&(this.detailStamp===stamp||$('removalDialog').open))return;
     this.detailStamp=stamp;
-    const toggleFocus=background&&document.activeElement?.closest('[data-entry-toggle]')?.id;
+    const restore=background&&focusAfterRefresh($('referenceDialog'),'#locatePlace');
     const offerFocus=background&&document.activeElement?.closest('details[data-offer-key]')?.dataset.offerKey;
     const openOffers=new Set(background?[...$('referenceContent').querySelectorAll('details[data-offer-key][open]')].map(el=>el.dataset.offerKey):[]);
     const focused=background&&document.activeElement?.id==='locationNote';
@@ -336,7 +343,7 @@ export class MapKey {
     if(!isDM()&&!campaign.preview)body+='<form id="noteForm">'+area('locationNote','Your Note',this.notePrior?.body,15000)+'<div class="btnrow"><button class="btn primary" type="submit">Save My Note</button>'+(this.notePrior?button('deleteNote','Delete My Note'):'')+'</div></form>';
     this.show('detail',place.name,body,()=>this.list(),heading);
     this.photos.sync(visibleEntries,placePhoto);
-    if(toggleFocus)($(toggleFocus)||$('locatePlace'))?.focus({preventScroll:true});
+    if(restore)restore();
     if(offerFocus){
       const offer=$('referenceContent').querySelector('details[data-offer-key="'+CSS.escape(offerFocus)+'"]');
       (offer?.querySelector('summary')||$('locatePlace'))?.focus({preventScroll:true});

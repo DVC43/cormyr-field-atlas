@@ -196,7 +196,7 @@ export function renderLayerList(list,api){
     if(items?.length)rows.push(layerRow({id,name},name,'',true,visible));
   }
   const focusId=list.contains(document.activeElement)?document.activeElement.id:null;
-  list.innerHTML=rows.length?'<ul>'+rows.join('')+'</ul>':'<p class="hint">No map layers are available.</p>';
+  list.innerHTML=rows.length?'<div class="visibilityHeading">Show On My Map</div><ul>'+rows.join('')+'</ul>':'<p class="hint">No map layers are available.</p>';
   if(focusId){
     const previous=$(focusId);
     const target=previous&&!previous.disabled?previous:previous?.closest('li')?.querySelector('.layerName')||list.closest('dialog').querySelector('.dialogHead .iconbutton');
@@ -238,7 +238,7 @@ function artEdit(art,api){
   const remove=art?btn('deleteArt',art.deleting?'Finish Removing Artwork':'Delete Artwork'):'';
   const form='<form id="artForm">'+field('artName','Layer Name',art?.name||'')+imageField('imageFile',art?'Replace Image (Optional)':'Image File',{required:!art})+
     '<div class="fieldrow">'+coords.map(([k,label,v,min,max])=>'<label>'+label+'<input type="number" id="art-'+k+'" required step="any" min="'+min+'" max="'+max+'" value="'+(art?(k==='opacity'?100*art[k]:art[k]):v)+'"></label>').join('')+'</div>'+
-    check('artRevealed','Available In Player View',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save Artwork</button>'+remove+'</div></form>';
+    check('artRevealed','Available To Players',art?.revealed)+'<div class="btnrow"><button class="btn primary">Save Artwork</button>'+remove+'</div></form>';
   show(art?'Edit Artwork':'Add Map Layers',art?.deleting?remove:form,back);
   if(art)run('deleteArt',async()=>{
     const action=art.deleting?'Finish Removal':'Delete Layer';

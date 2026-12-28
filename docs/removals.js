@@ -1,8 +1,9 @@
 // Keep the editor mounted underneath so Cancel preserves its draft and files.
-export function confirmRemoval({title,detail,action,items=[]}){
+export {confirmChoice as confirmRemoval};
+
+export function confirmChoice({title,detail,action,items=[],cancel='Cancel',returnFocus=document.activeElement}){
   const dialog=document.getElementById('removalDialog');
   if(dialog.open)return Promise.resolve(false);
-  const opener=document.activeElement;
   document.getElementById('removalTitle').textContent=title;
   document.getElementById('removalDetail').textContent=detail;
   const list=document.getElementById('removalItems');
@@ -11,6 +12,7 @@ export function confirmRemoval({title,detail,action,items=[]}){
   }));
   list.hidden=!items.length;
   document.getElementById('acceptRemoval').textContent=action;
+  document.getElementById('cancelRemoval').textContent=cancel;
   dialog.returnValue='';
   const result=new Promise(resolve=>{
     dialog.addEventListener('close',()=>{
@@ -18,7 +20,7 @@ export function confirmRemoval({title,detail,action,items=[]}){
       resolve(accepted);
       // The caller unlocks its action button after the promise settles.
       if(!accepted)requestAnimationFrame(()=>{
-        if(opener?.isConnected&&!dialog.open&&!opener.closest('dialog:not([open])'))opener.focus({preventScroll:true});
+        if(returnFocus?.isConnected&&!dialog.open&&!returnFocus.closest('dialog:not([open])'))returnFocus.focus({preventScroll:true});
       });
     },{once:true});
   });
