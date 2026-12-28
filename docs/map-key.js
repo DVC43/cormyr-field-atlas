@@ -216,14 +216,14 @@ export class MapKey {
     this.types.forEach((k,i)=>{
       if(filtered&&!locationsByType.has(k.id))return;
       listen('editType-'+i,()=>this.editType(k));
-      listen('placeType-'+i,()=>this.choose((x,y)=>this.editPlace(k,{x,y})));
+      listen('placeType-'+i,()=>this.choose((x,y)=>this.editPlace(k,{x,y}),{type_id:k.id}));
     });
   }
   locate(place){
     $('referenceDialog').close();
     this.api.locate(place);
   }
-  choose(callback,place=null){
+  choose(callback,place){
     this.onPick=callback;
     $('referenceDialog').close();
     this.api.choosePoint(place);

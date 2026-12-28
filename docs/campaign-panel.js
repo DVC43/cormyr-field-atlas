@@ -134,9 +134,11 @@ async function party(api){
     return;
   }
   if(!loading.isConnected||!$('campaignDialog').open)return;
-  show('Manage Players','<form id="addPlayer"><label>Player Username<input id="newName" required minlength="3" maxlength="32" autocapitalize="none" spellcheck="false"></label><button class="btn primary">Add Player</button></form>'+
-    '<p class="hint">New players choose their name at sign-in. They can set a password or leave it blank.</p>'+
-    settingsList(members,'player',m=>accountLabel(m.email)+(m.protected?' · Password Set':m.id?' · Name Only':' · Setup Needed')),closeSettings);
+  const usernameTip=helpInfo('playerUsernameTip','About Player Username','New players choose their name at sign-in. They can set a password or leave it blank.');
+  const players=settingsList(members,'player',m=>accountLabel(m.email)+(m.protected?' · Password Set':m.id?' · Name Only':' · Setup Needed'));
+  show('Manage Players','<form id="addPlayer"><div class="helpLine"><label for="newName">Player Username</label>'+usernameTip+'</div>'+
+    '<input id="newName" required minlength="3" maxlength="32" autocapitalize="none" spellcheck="false"><button class="btn primary">Add Player</button></form>'+
+    '<section class="currentPlayers"><h3>Current Players</h3>'+(players||'<p>No players yet.</p>')+'</section>',closeSettings);
   run('addPlayer',async()=>{
     const name=accountLabel(playerAccount($('newName').value));
     await playerRequest('add',{name},true);await party(api);status('Player added.');
