@@ -1,6 +1,7 @@
+import {focusAfterRefresh} from './panel-focus.js';
 import {MapTokens,loadTokens} from './map-tokens.js';
 import {roadInk,roadNetwork,planTrip,snapToRoad} from './roads.js';
-import {confirmRemoval} from './removals.js';
+import {confirmChoice,confirmRemoval} from './removals.js';
 import {sampledPath,transformShape} from './path-shape.js';
 import {CartographyLayers} from './cartography.js';
 import {riverPaths,pointAt,projectPoint,followRiver,drawRivers} from './rivers.js';
@@ -9,7 +10,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {linkedNotes} from './links.js';
-import {MapKey,iconSize} from './map-key.js?v=0c994cc67541';
+import {MapKey,iconSize} from './map-key.js?v=1361e2786f83';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -23,32 +24,38 @@ let catalog,tokenJourney=null;
 const artCache = new Map();
 const layerDialog=$('layerDialog');
 function toggleLayer(id){
- view.layers[id]=!view.layers[id];
+ const visible=!view.layers[id];
+ rememberVisibility(layerPrefix,hiddenLayers,id,visible);
+ view.layers[id]=visible;
  applyMap();view.compose();invalidate();
 }
 $('closeLayers').onclick=()=>layerDialog.close();
 layerDialog.addEventListener('close',()=>panel.querySelector('[data-act="mapLayers"]')?.focus({preventScroll:true}));
-let removedRoutePoints=[],displayedEstimate=null;
+let removedRoutePoints=[],displayedEstimate=null,originalDraft,lastEditorField;
 let placementIcon=null,iconDrag=null;
 let world,view,screen='atlas',workspace='atlas',draft,selected,action=null,moved=false,firstSize=true,queued=false,bgDirty=true,hover=null,journal={markers:[],routes:[],notes:[]};
 // Store one key per hidden entry so simultaneous changes in other tabs stay independent.
-const hiddenJournalIds=new Set();
-let visibilityPrefix;
-function loadJournalVisibility(){
+const hiddenJournalIds=new Set(),hiddenLayers=new Set();
+let journalPrefix,layerPrefix;
+function loadHidden(prefix,hidden){
  try{
    const keys=Object.keys(localStorage);
-   hiddenJournalIds.clear();
-   for(const key of keys)if(key.startsWith(visibilityPrefix))hiddenJournalIds.add(key.slice(visibilityPrefix.length));
- }catch{ /* Keep the in-memory choices when browser storage is unavailable. */ }
+   hidden.clear();
+   for(const key of keys)if(key.startsWith(prefix))hidden.add(key.slice(prefix.length));
+ }catch{ /* Keep this tab's choices when storage is unavailable. */ }
+}
+function rememberVisibility(prefix,hidden,id,visible){
+ if(visible)hidden.delete(id);else hidden.add(id);
+ try{
+   if(visible)localStorage.removeItem(prefix+id);else localStorage.setItem(prefix+id,'1');
+ }catch{notify('Visibility changed for this tab. Browser storage is unavailable.')}
 }
 function setJournalVisible(id,visible){
- if(visible)hiddenJournalIds.delete(id);
- else hiddenJournalIds.add(id);
- try{
-   if(visible)localStorage.removeItem(visibilityPrefix+id);
-   else localStorage.setItem(visibilityPrefix+id,'1');
- }catch{notify('Visibility changed for this tab. Browser storage is unavailable.')}
+ rememberVisibility(journalPrefix,hiddenJournalIds,id,visible);
  syncJournalVisibility();
+}
+function applyLayerVisibility(){
+ for(const id of ['borders','roads','labels',...view.overlays.map(a=>a.id)])view.layers[id]=!hiddenLayers.has(id);
 }
 function syncJournalVisibility(){
  for(const input of panel.querySelectorAll('[data-map-entry]'))input.checked=!hiddenJournalIds.has(input.dataset.mapEntry);
@@ -57,13 +64,21 @@ function syncJournalVisibility(){
  invalidate(false);
 }
 window.addEventListener('storage',e=>{
- if(!visibilityPrefix||(e.key!==null&&!e.key.startsWith(visibilityPrefix)))return;
- loadJournalVisibility();
- syncJournalVisibility();
+ if(!journalPrefix||e.storageArea!==localStorage)return;
+ if(e.key===null||e.key.startsWith(journalPrefix)){
+   loadHidden(journalPrefix,hiddenJournalIds);syncJournalVisibility();
+ }
+ if(e.key===null||e.key.startsWith(layerPrefix)){
+   loadHidden(layerPrefix,hiddenLayers);
+   if(!view)return;
+   applyLayerVisibility();applyMap();view.compose();invalidate();
+   const list=document.querySelector('dialog[open] .layerList');
+   if(list)renderLayerList(list,api);
+ }
 });
 function mapVisibilityControl(item){
- return '<label class="journalVisibility"><input type="checkbox" data-map-entry="'+esc(item.id)+'" aria-label="Show '+esc(item.name)+' On Map" '+
-   (hiddenJournalIds.has(item.id)?'':'checked')+'> On Map</label>';
+ return '<label class="journalVisibility"><input type="checkbox" data-map-entry="'+esc(item.id)+'" aria-label="Show '+esc(item.name)+' On My Map" '+
+   (hiddenJournalIds.has(item.id)?'':'checked')+'> Show On My Map</label>';
 }
 const canEditJournal=item=>!campaign.preview && (isDM() || item?.owner_id===campaign.user?.id);
 const isMobile=()=>matchMedia('(max-width:690px)').matches;
@@ -131,6 +146,15 @@ function updatePrompt(){const el=$('mapPrompt');el.classList.remove('interactive
  if(action==='tokenPick'&&isMobile()){el.textContent='Select a map position · Cancel';el.classList.add('interactive')}
  if(action!=='keyPlace'){placementIcon=null;iconDrag=null}
  canvas.classList.toggle('drawing',!!action&&action!=='keyPlace')}
+// Retain live controls (including open tooltips and dialog launchers) on an unchanged refresh.
+const readContent=new WeakMap();
+function setReadContent(root,html){
+ const previous=readContent.get(root);
+ if(previous?.html===html&&previous.first===root.firstChild)return;
+ const restore=focusAfterRefresh(root);
+ root.innerHTML=html;readContent.set(root,{html,first:root.firstChild});
+ restore();
+}
 function renderPanel(){
  for(const tab of workspaceButtons){
    const active=tab.dataset.workspace===workspace;
@@ -142,13 +166,13 @@ function renderPanel(){
   const mapButtons=isDM()?'':toolBtn('mapLegend','book','Map Legend')+toolBtn('mapLayers','layers','Map Layers');
   const tools=campaign.preview?'<p class="hint">Previewing the map available to a player.</p>':
     toolBtn('newRoute','route','Trace A Route')+toolBtn('newMarker','pin','Add A Marker')+toolBtn('newNote','book','Add A Journal');
-  panel.innerHTML=regionHead()+'<section class="section campaignTools"><h3>Quick Tools</h3><div class="toolBtns">'+mapButtons+tools+toolBtn('mapTokens','flag','Map Tokens')+'</div></section>';
+  setReadContent(panel,regionHead()+'<section class="section campaignTools"><h3>Quick Tools</h3><div class="toolBtns">'+mapButtons+tools+toolBtn('mapTokens','flag','Map Tokens')+'</div></section>');
  }
- else if(collections[screen])panel.innerHTML=collectionPanel(screen);
+ else if(collections[screen])setReadContent(panel,collectionPanel(screen));
  else if(screen==='note'){
-   panel.innerHTML=editHead(draft.id?'Edit Note':'Add A Journal','',workspaceTitle())+'<form class="editor"><label>Journal Title<input id="itemName" required maxlength="150" placeholder="e.g. Bandit Camp" value="'+esc(draft.name)+'"></label><label>Journal Details<textarea id="annotation" placeholder="e.g. Bandit leader escaped northward." maxlength="'+noteLimits.notes+'">'+esc(draft.note)+'</textarea></label><div class="btnrow"><button class="btn primary" type="submit">Save Note</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
+   panel.innerHTML=editHead(draft.id?'Edit Journal Entry':'Add A Journal','',workspaceTitle())+'<form class="editor"><label>Journal Title<input id="itemName" required maxlength="150" placeholder="e.g. Bandit Camp" value="'+esc(draft.name)+'"></label><label>Journal Details<textarea id="annotation" placeholder="e.g. Bandit leader escaped northward." maxlength="'+noteLimits.notes+'">'+esc(draft.note)+'</textarea></label><div class="btnrow"><button class="btn primary" type="submit">Save Journal Entry</button>'+iconBtn('cancel','x','Cancel')+'</div></form>';
  }
- else if(screen==='marker'){panel.innerHTML=editHead(draft.id?'Edit Marker':'Add A Marker',draft.id?'Add a name, notes, and links.':'',workspaceTitle())+'<form class="editor" id="markerForm"><label>Marker Name<input id="itemName" required maxlength="100" placeholder="e.g. Old watchtower" value="'+esc(draft.name)+'"></label>'+colorField('markerColor','Marker Color',draft.color)+'<label>Notes<textarea id="annotation" maxlength="'+noteLimits.markers+'" placeholder="Campaign notes or links…">'+esc(draft.note)+'</textarea></label><div class="resultBox"><p class="sectionTitle">Location</p><div class="hint">'+(draft.point?'Position selected':'Awaiting map point')+'</div><div class="btnrow">'+iconBtn('setPosition','crosshair',draft.point?'Move Marker':'Choose On Map')+'</div></div><div class="btnrow"><button class="btn primary" type="submit" '+(!draft.point?'disabled':'')+'>'+ic('save')+'Save Marker</button>'+iconBtn('cancel','x','Cancel')+'</div></form>'}
+ else if(screen==='marker'){panel.innerHTML=editHead(draft.id?'Edit Marker':'Add A Marker',draft.id?'Add a name, notes, and links.':'',workspaceTitle())+'<form class="editor" id="markerForm"><label>Marker Name<input id="itemName" required maxlength="100" placeholder="e.g. Old watchtower" value="'+esc(draft.name)+'"></label>'+colorField('markerColor','Marker Color',draft.color)+'<label>Notes<textarea id="annotation" maxlength="'+noteLimits.markers+'" placeholder="Campaign notes or links…">'+esc(draft.note)+'</textarea></label><div class="resultBox"><p class="sectionTitle">Location</p><div class="hint">'+(draft.point?'Position selected':'Awaiting map point')+'</div><div class="btnrow">'+iconBtn('setPosition','crosshair',draft.point?'Move Marker':'Place On Map')+'</div></div><div class="btnrow"><button class="btn primary" type="submit" '+(!draft.point?'disabled':'')+'>'+ic('save')+'Save Marker</button>'+iconBtn('cancel','x','Cancel')+'</div></form>'}
  else if(screen==='route'){
    panel.innerHTML=editHead(draft.id?'Edit Route':'Trace A Route','',workspaceTitle(),helpInfo('traceHelp','How To Trace A Route',traceHelp))+
      '<form class="editor" id="routeForm"><label>Route Name<input id="itemName" required maxlength="100" placeholder="e.g. The northern ride" value="'+esc(draft.name)+'"></label>'+
@@ -166,13 +190,13 @@ function renderPanel(){
   if(route){displayedEstimate=estimate(item);html+='<p class="hint">'+esc(item.journey?.profile.name||oldModes[item.mode])+' · '+number(item.pace)+' mph</p>'+routeResults(displayedEstimate,item)+tokenMoveAction(item)}
 
   else if(item.note)html+='<p class="noteText">'+linkedNotes(item.note,esc)+'</p>';
-  const locate=note?'':mapVisibilityControl(item)+iconBtn('locate','fit',route?'Locate':'Show On Map')+
+  const locate=note?'':mapVisibilityControl(item)+iconBtn('locate','fit','Show On Map')+
     (!route&&!campaign.preview?iconBtn('planFromMarker','route','Plan Trip From Here'):'');
   html+='<p class="hint">'+esc(accountLabel(item.owner_email))+(note?' · '+noteDate(item):'')+(canEditJournal(item)?'':' · Read only')+'</p>';
   if(canEditJournal(item)){
     html+='<div class="btnrow">'+iconBtn('edit','edit','Edit')+(selected.type==='markers'?iconBtn('moveSaved','crosshair','Move'):'')+locate+'</div><hr class="divider"><div class="btnrow">'+iconBtn('remove','trash','Delete','danger')+'</div>';
   }else if(locate)html+='<div class="btnrow">'+locate+'</div>';
-  panel.innerHTML=html+'</div>';
+  setReadContent(panel,html+'</div>');
   if(locate)panel.querySelector('[data-act="locate"]').disabled=hiddenJournalIds.has(item.id);
  }
  if(screen==='marker'||screen==='route')bindColorField(screen+'Color',color=>{draft.color=color;invalidate(false)});
@@ -214,6 +238,7 @@ function updateTripChoices(stops=tripStops()){
  }
  destinations();
 }
+function landModeHelp(){return isDM()?'Add a land travel mode in DM Tools → Travel Settings to plan a trip.':'Ask the DM to add a land travel mode to enable trip planning.'}
 function landMode(){return campaign.modes.find(mode=>mode.medium==='land')}
 function newRoute(mode){
  const plan=journey(mode);
@@ -225,7 +250,7 @@ function openTripPlanner(originId=null,back=null){
  if(originId){
    if(campaign.preview)return;
    if(draft){showPlanner('<p>Save or cancel the current edit before starting a new trip.</p>');return}
-   if(!landMode()){showPlanner('<p>The DM can add a land travel mode in Travel Settings to enable trip planning.</p>');return}
+   if(!landMode()){showPlanner('<p>'+landModeHelp()+'</p>');return}
  }else syncDraft();
  const last=originId?null:draft.points.at(-1);
  const fromField=last?'<p>From the last point on this route</p>':'<label>From<select id="tripFrom" required></select></label>';
@@ -257,7 +282,7 @@ function openTripPlanner(originId=null,back=null){
    if(originId){
      const mode=landMode();
      if(!mode)throw new Error('This trip needs an available land travel mode.');
-     draft=newRoute(mode);screen='route';selected=null;
+     draft=newRoute(mode);originalDraft=draftSignature(draft);screen='route';selected=null;
      if(workspace!=='atlas')workspace='routes';
      if($('referenceDialog').open)$('referenceDialog').close();
    }
@@ -399,7 +424,7 @@ function dailyTravelPlan(stats,plan){
    showNoSaves:plan.extra&&!schedule.checks&&!fullDays&&!lastSaves};
 }
 function routeResults(stats,route){
- if(!stats)return '<p class="warn">The DM must set the campaign distance scale in Campaign → Map Setup before this route can be measured.</p>';
+ if(!stats)return '<p class="warn">'+(isDM()?'Set the distance scale in DM Tools → Map Setup to measure this route.':'Ask the DM to set the distance scale so this route can be measured.')+'</p>';
  const plan=route.journey,water=plan?plan.profile.medium==='water':route.mode==='boat';
  const metrics=statsBox(stats,water,route.pace);
  if(!plan)return metrics;
@@ -457,7 +482,27 @@ async function copyTravelSummary(route){
 function updateStats(){
  if(screen!=='route'||!$('routeStats'))return;
  displayedEstimate=estimate(draft);
- $('routeStats').innerHTML=Number(draft.pace)>0?routeResults(displayedEstimate,draft):'Enter a travel rate.';
+ setReadContent($('routeStats'),Number(draft.pace)>0?routeResults(displayedEstimate,draft):'Enter a travel rate.');
+}
+function draftSignature(item){
+ return JSON.stringify([item.name,item.note??'',item.point,item.points,item.bends&&Object.keys(item.bends).length?item.bends:null,
+   item.color||null,item.mode,item.journey?.pace,item.journey?.extra,item.journey?null:Number(item.pace)]);
+}
+async function canLeaveJournal(){
+ if(!draft)return true;
+ if(panel.querySelector('form[data-saving]'))return false;
+ syncDraft();
+ const capture=mapControls.capture;
+ const editingPath=capture?.type==='route'&&capture.editor.revision>0&&
+   (JSON.stringify(capture.editor.points)!==JSON.stringify(capture.fields.shape.points)||
+    JSON.stringify(capture.editor.bends)!==JSON.stringify(capture.fields.shape.bends||{}));
+ if(!editingPath&&draftSignature(draft)===originalDraft)return true;
+ const kind={note:'journal entry',marker:'marker',route:'route'}[screen];
+ const inDialog=document.activeElement?.closest('dialog[open]');
+ const field=lastEditorField?.isConnected?lastEditorField:$('itemName');
+ const returnFocus=inDialog?document.activeElement:(panel.inert||!panel.getClientRects().length?canvas:field);
+ return confirmChoice({returnFocus,title:'Discard '+kind+' draft?',detail:'Your unsaved changes to this '+kind+' will be lost.',
+   cancel:'Keep Editing',action:'Discard Draft'});
 }
 function syncDraft(){
  if(!draft)return;
@@ -475,16 +520,20 @@ function centerItem(highlight=false){const item=getSelected();if(!item||selected
  view.centerOn((xmax+xmin)/2,(ymax+ymin)/2,clamp(.73*Math.min(view.w/Math.max(20,xmax-xmin),view.h/Math.max(20,ymax-ymin))/view.scaleBase,.55,9))}invalidate()}
 // Start editors without rendering until their draft exists.
 function start(type,item=null){
- if(type==='route'&&!item&&!campaign.modes.length){notify('The DM can add a travel mode in Campaign → Travel Settings.');return}
+ if(type==='route'&&!item&&!campaign.modes.length){notify(isDM()?'Add a travel mode in DM Tools → Travel Settings.':'Ask the DM to add a travel mode to enable route tracing.');return}
  tokenJourney=null;screen=type;removedRoutePoints=[];
  if(item)draft=structuredClone(item);
  else if(type==='route')draft=newRoute(campaign.modes[0]);
  else draft={name:'',note:'',point:null};
+ originalDraft=draftSignature(draft);
  action=null;
  if(type==='route'&&!item)action='route';
  if(type==='marker'&&!draft.point)action='place';
  renderPanel();invalidate(false);if(action&&isMobile())mobilePanel(false);
 }
+panel.addEventListener('focusin',e=>{
+ if(draft&&e.target.matches('input,textarea,select'))lastEditorField=e.target;
+});
 panel.addEventListener('input',e=>{if(!draft)return;syncDraft();if(e.target.id==='pace'){updateStats()}});
 panel.addEventListener('change',e=>{
  const entry=e.target.dataset.mapEntry;
@@ -504,7 +553,7 @@ panel.addEventListener('change',e=>{
  }
 });
 panel.addEventListener('submit',async e=>{if(e.defaultPrevented)return;e.preventDefault();syncDraft();if(!draft||!draft.name.trim()){notify('Enter a name to save.');return}const isRoute=screen==='route';if((isRoute&&draft.points.length<2)||(screen==='marker'&&!draft.point))return;
- const item={...draft,id:draft.id||crypto.randomUUID(),name:draft.name.trim()};if(isRoute)item.pace=Number(item.pace);const type=isRoute?'routes':screen==='note'?'notes':'markers';if(e.target.dataset.saving)return;e.target.dataset.saving='1';const saved=await saveItem(type,item);delete e.target.dataset.saving;if(saved&&e.target.isConnected){if(isRoute&&tokenJourney)tokenJourney.routeId=item.id;detail(type,item.id);notify(isRoute?'Route saved to field journal.':'Entry saved to field journal.')}});
+ const item={...draft,id:draft.id||crypto.randomUUID(),name:draft.name.trim()};if(isRoute)item.pace=Number(item.pace);const type=isRoute?'routes':screen==='note'?'notes':'markers';if(e.target.dataset.saving)return;e.target.dataset.saving='1';const saved=await saveItem(type,item);delete e.target.dataset.saving;if(saved&&e.target.isConnected){if(isRoute&&tokenJourney)tokenJourney.routeId=item.id;detail(type,item.id);notify(({routes:'Route saved.',markers:'Marker saved.',notes:'Journal entry saved.'})[type])}});
 panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[data-act]');if(!btn||!world)return;const act=btn.dataset.act;
  if(btn.closest('.atlasHelp'))return;
  if(screen==='tokens'&&act==='back'){tokenBack?.();return}
@@ -514,6 +563,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[da
    $('photoDialog').addEventListener('close',()=>panel.querySelector('[data-act="crest"]')?.focus({preventScroll:true}),{once:true});
    return;
  }
+ if((act==='back'||act==='cancel')&&!await canLeaveJournal())return;
  if(mapControls.capture)mapControls.interrupted();
  if(act==='mapTokens'){tokens.list();return}
  if(act==='moveJourneyToken'){await moveJourneyToken(btn);return}
@@ -538,7 +588,7 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[da
  }
  case 'edit':start({routes:'route',markers:'marker',notes:'note'}[selected.type],it);break;case 'moveSaved':start('marker',it);action='move';updatePrompt();mobilePanel(false);break;case 'locate':centerItem(true);mobilePanel(false);break;case 'remove':{
    if(!it||btn.disabled||!canEditJournal(it))break;
-   const type=selected.type,kind={routes:'Route',markers:'Marker',notes:'Note'}[type];
+   const type=selected.type,kind={routes:'Route',markers:'Marker',notes:'Journal Entry'}[type];
    const choice=confirmRemoval({title:'Delete '+kind+' “'+it.name+'”?',action:'Delete '+kind,
      detail:'This removes the saved '+kind.toLowerCase()+' from '+collections[type].title+(type==='notes'?'.':' and its '+(type==='routes'?'path':'pin')+' from the map.')});
    btn.disabled=true;
@@ -547,11 +597,13 @@ panel.addEventListener('click',async e=>{const btn=e.target.closest('button,a[da
    break;
  }}
 });
-function workspaceTab(next){
+async function workspaceTab(next){
  if(!world)return;
- mapControls.interrupted();
- const reopenEditor=next===workspace&&['marker','route','tokens'].includes(screen)&&isMobile()&&!document.body.classList.contains('showPanel');
- if(!reopenEditor&&screen!==next)setScreen(next);
+ const reopenEditor=!mapControls.capture&&next===workspace&&['marker','route','tokens'].includes(screen)&&isMobile()&&!document.body.classList.contains('showPanel');
+ if(!reopenEditor&&screen!==next){
+   if(!await canLeaveJournal())return;
+   mapControls.interrupted();setScreen(next);
+ }else if(!reopenEditor)mapControls.interrupted();
  mobilePanel(true);
 }
 const workspaceButtons=document.querySelectorAll('[data-workspace]');
@@ -684,12 +736,12 @@ function updateMarkerTip(){
   markerTip.style.top=clamp(y>height+12?y-height-10:y+14,4,view.h-height-4)+'px';
 }
 function clearMarkerTip(){pointerPosition=null;markerTip.hidden=true}
-function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='tokenPick'&&tokens.picking){tokens.propose(tokens.picking,tokenTarget(sx,sy));return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);invalidate(false);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapLandPoint(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05){draft.points.push(p);removedRoutePoints=[]}renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review Route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
+async function activate(sx,sy){let p=view.worldAt(sx,sy);if(!view.inside(p)){invalidate(false);return}if(mapControls.capture){mapControls.add(p);return}if(action==='tokenPick'&&tokens.picking){tokens.propose(tokens.picking,tokenTarget(sx,sy));return}if(action==='keyPlace'){action=null;updatePrompt();mapKey.pick(p[0]/world.w,p[1]/world.h);invalidate(false);return}if(action==='follow'){followClick(p);return}if(action==='route'){if(draft.points.length>=4000){notify('This route has reached 4,000 points.');return}if(!waterRoute(draft))p=snapLandPoint(p);syncDraft();if(!draft.points.length||Math.hypot(p[0]-draft.points.at(-1)[0],p[1]-draft.points.at(-1)[1])>.05){draft.points.push(p);removedRoutePoints=[]}renderPanel();if(isMobile()){$('mapPrompt').textContent=draft.points.length+' point'+(draft.points.length===1?'':'s')+' · Review Route';$('mapPrompt').classList.add('interactive')}invalidate(false);return}
  if(action==='place'||action==='move'){syncDraft();draft.point=p;action=null;renderPanel();mobilePanel(true);if(!draft.name)$('itemName').focus();invalidate(false);return}
  if(screen==='tokens'&&($('tokenForm')||tokens.proposal))return;
  const token=!draft&&tokens.hit(sx,sy,view);if(token){tokens.details(token);return}
  if(mapKey.openAt(sx,sy,view))return;
- const marker=journalMarkerAt(sx,sy);if(marker){detail('markers',marker.id);mobilePanel(true)}
+ const marker=journalMarkerAt(sx,sy);if(marker&&await canLeaveJournal()){detail('markers',marker.id);mobilePanel(true)}
 }
 function reviewRoute(){
  action=null;hover=null;followStart=null;updatePrompt();mobilePanel(true);
@@ -824,7 +876,7 @@ async function updateArtwork(epoch=readEpoch){
  const loaded=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
  if(loaded.length!==entries.length)notify('An artwork image could not load. Other layers are available.');
  view.overlays=loaded;
- for(const a of loaded)if(view.layers[a.id]===undefined)view.layers[a.id]=true;
+ applyLayerVisibility();
  applyMap();
  const pending=mapControls.capture;
  if(pending&&pending.type!=='route'&&pending.map?.version!==currentMap().map?.version){
@@ -834,6 +886,7 @@ async function updateArtwork(epoch=readEpoch){
 const mapKey=new MapKey({
   planFrom:p=>openTripPlanner('place-'+p.id),
   refresh:refreshCampaign, notify, loadIcon:path=>loadArt(path,''), redraw:()=>invalidate(false),
+  canLeaveJournal,
   choosePoint(place){
     setScreen('atlas');
     action='keyPlace';
@@ -874,13 +927,13 @@ async function moveJourneyToken(btn){
 }
 let tokenBack=null;
 function showTokenPanel(title,body,back,backLabel,background=false){
- const focused=background&&panel.contains(document.activeElement)?document.activeElement.id:null;
+ const restore=background&&focusAfterRefresh(panel);
  workspace='atlas';screen='tokens';tokenBack=back;
  selected=null;draft=null;action=null;hover=null;tokenJourney=null;
  panel.innerHTML=editHead(title,'',backLabel)+'<section id="tokenPanel" class="editor">'+body+'<p class="hint" role="status" id="tokenStatus"></p></section>';
  renderPanel();invalidate(false);
  if(background){
-   if(focused)$(focused)?.focus({preventScroll:true});
+   restore();
  }else{
    mobilePanel(true);$('sidebar').scrollTop=0;
    const heading=panel.querySelector('h2');heading.tabIndex=-1;heading.focus({preventScroll:true});
@@ -895,9 +948,9 @@ const tokens=new MapTokens({
  endPick(){action=null;updatePrompt()},
  plan(t,target){
    const mode=landMode();
-   if(!mode)throw new Error('Add a land travel mode in Travel Settings to plan this journey.');
+   if(!mode)throw new Error(landModeHelp());
    const points=planTrip(roadNetwork(campaign.mapSettings?.roads,world),fromCanvasFraction([t.x,t.y],world),fromCanvasFraction([target.x,target.y],world));
-   const route=newRoute(mode);route.points=points;
+   const route=newRoute(mode);originalDraft=draftSignature(route);route.points=points;
    setScreen('atlas');draft=route;draft.name=(t.name+' to '+(target.name||'destination')).slice(0,100);
    tokenJourney={token:t};removedRoutePoints=[];screen='route';
    renderPanel();mobilePanel(true);invalidate(false);
@@ -917,7 +970,7 @@ async function refreshCampaign(){
    syncDraft();if(action==='follow'){action=null;followStart=null}
    const mode=draft.journey&&next.modes.find(m=>m.id===draft.mode);
    if(mode){draft.journey=journey(mode,draft.journey.pace,draft.journey.extra);draft.pace=rates(draft.journey).hour}
-   renderPanel();
+   const restore=focusAfterRefresh(panel);renderPanel();restore();
  }
  journal=next.journal;tokens.sync(tokenData);
  mapKey.sync(next.types,next.places);
@@ -941,7 +994,7 @@ $('atlasSignOut').onclick=()=>{
  show('Sign Out?', '<p>Sign out of the atlas on this browser?</p><div class="btnrow"><button id="staySignedIn" class="btn">Cancel</button><button id="confirmSignOut" class="btn primary">Sign Out</button></div>');
  $('staySignedIn').onclick=()=>$('campaignDialog').close();
  $('staySignedIn').focus();
- run('confirmSignOut',signOut);
+ run('confirmSignOut',async()=>{if(await canLeaveJournal())await signOut();else $('campaignDialog').close()});
 };
 function gate(message){$('gate').hidden=false;document.querySelector('main').hidden=true;$('gateText').textContent=message}
 function addGateButton(title,fn){
@@ -956,8 +1009,9 @@ async function boot(){
  db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(campaign.user&&session&&session.user.id!==campaign.user.id))location.reload()});
  const role=await currentMember();
  if(!role){gate('This account has no campaign access. Ask the DM to grant your username access.');addGateButton('Use Another Account',signOut);return}
- visibilityPrefix='atlas:journal-hidden:'+new URL('.',import.meta.url).pathname+':'+campaign.user.id+':';
- loadJournalVisibility();
+ const viewer=new URL('.',import.meta.url).pathname+':'+campaign.user.id+':';
+ journalPrefix='atlas:journal-hidden:'+viewer;layerPrefix='atlas:layer-hidden:'+viewer;
+ loadHidden(journalPrefix,hiddenJournalIds);loadHidden(layerPrefix,hiddenLayers);
  campaign.role=role;campaign.preview=role==='dm'&&sessionStorage.getItem('atlas-preview')==='1';
  let model;
  try{

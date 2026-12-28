@@ -84,11 +84,11 @@ export class MapTokens {
   list(background=false){
     this.proposal=null;
     const items=this.items.slice().sort((a,b)=>a.name.localeCompare(b.name));
-    const list=items.map((t,i)=>'<li>'+button('tokenRow'+i,t.name+(isDM()?' · '+visibilityNames[t.visibility]:''))+'</li>').join('');
+    const list=items.map(t=>'<li>'+button('tokenRow'+t.id,t.name+(isDM()?' · '+visibilityNames[t.visibility]:''))+'</li>').join('');
     this.api.showPanel('Map Tokens','<div id="tokenList">'+(this.error?'<p role="status">Map tokens could not load. '+escape(isDM()?this.error:'Try reopening the atlas.')+'</p>':
       (list?'<ul class="settingsList">'+list+'</ul>':'<p>No map tokens yet.</p>')+(isDM()?button('newToken','Add Token','primary'):''))+'</div>',this.api.home,'Atlas',background);
     if($('newToken'))run('newToken',()=>this.editor());
-    items.forEach((t,i)=>{if($('tokenRow'+i))run('tokenRow'+i,()=>this.details(t))});
+    items.forEach(t=>{if($('tokenRow'+t.id))run('tokenRow'+t.id,()=>this.details(t))});
   }
   details(t,background=false){
     this.proposal=null;
