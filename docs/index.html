@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
 <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=e7c9093ff2fb">
+<link rel="stylesheet" href="./style.css?v=50c20e8865c1">
 </head>
 <body>
 <header class="mast">
@@ -92,20 +92,22 @@
     <div class="btnrow"><button class="btn primary" type="submit">Save Color</button><button type="button" id="cancelColor" class="btn">Cancel</button></div>
   </form>
 </dialog>
-<dialog aria-labelledby="keyTitle" id="referenceDialog" class="mapReference"><div class="dialogHead"><div class="referenceHeading"><button id="keyBack" type="button" class="backbtn" hidden>← Back</button><div class="locationTitleRow"><div class="locationIdentity"><span id="locationIcon" hidden></span><h2 id="keyTitle">Map Legend</h2></div><div id="locationActions" class="btnrow" hidden></div></div><p id="locationType" hidden></p></div><button id="closeReference" class="iconbutton" aria-label="Close">✕</button></div><div id="referenceContent"></div><p id="keyStatus" role="status" class="hint"></p></dialog>
+<dialog aria-labelledby="keyTitle" id="referenceDialog" class="mapReference"><div class="dialogHead"><div class="referenceHeading"><button id="keyBack" type="button" class="backbtn" hidden>← Back</button><div class="locationTitleRow"><div class="locationIdentity"><span id="locationIcon" hidden></span><h2 id="keyTitle">Map Legend</h2><button type="button" class="photoButton" id="locationPreview" hidden></button></div><div id="locationActions" class="btnrow" hidden></div></div><div id="locationMeta" hidden><span id="locationType"></span><span id="locationImageAction"></span></div></div><button id="closeReference" class="iconbutton" aria-label="Close">✕</button></div><div id="referenceContent"></div><p id="keyStatus" role="status" class="hint"></p></dialog>
 <dialog id="offerDialog" aria-labelledby="offerTitle">
   <div class="dialogHead"><h2 id="offerTitle">Add Item Or Service</h2><button type="button" class="iconbutton" id="offerClose" aria-label="Close Item Editor">✕</button></div>
   <form id="offerForm" class="editor"></form>
 </dialog>
 <dialog id="photoDialog" aria-labelledby="photoTitle">
   <div class="dialogHead"><h2 id="photoTitle"></h2><button class="iconbutton" type="button" id="photoClose" aria-label="Close Enlarged Image">✕</button></div>
-  <div class="btnrow"><button class="btn" type="button" id="photoOut">Zoom Out</button><button class="btn" type="button" id="photoIn">Zoom In</button><button class="btn" type="button" id="photoFit">Fit Image</button></div>
-  <div id="photoFrame" tabindex="0" role="region" aria-label="Image. Scroll or drag to pan when zoomed."><img id="enlargedImage" alt="" draggable="false"></div>
+  <div class="btnrow"><button class="btn" type="button" id="photoFit">Fit Image</button><a id="photoTab" class="btn" target="_blank" rel="noopener noreferrer" hidden>Open In New Tab</a></div>
+  <p class="hint" id="photoHelp">Scroll, pinch, or use + and − to zoom. Drag or use the arrow keys to pan.</p>
+  <div id="photoFrame" tabindex="0" role="region" aria-label="Image viewer" aria-describedby="photoHelp"><img id="enlargedImage" alt="" draggable="false"></div>
+  <p class="hint" id="photoStatus" role="status" hidden></p>
 </dialog>
 <dialog id="campaignDialog" aria-labelledby="campaignTitle"><div class="dialogHead"><div><button class="backbtn" id="campaignBack" hidden type="button">← Back</button><div class="helpLine campaignHeading"><h2 id="campaignTitle">Campaign</h2><span id="campaignTitleHelp" hidden></span></div></div><button class="iconbutton" id="closeCampaign" aria-label="Close Campaign Settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
-{"imports":{"./panel-focus.js":"./panel-focus.js?v=2c3af54725f1","./image-optimizer.js":"./image-optimizer.js?v=bf704111164d","./media.js":"./media.js?v=49aba51ad3b6","./map-tokens.js":"./map-tokens.js?v=cbb18978256a","./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=0b959ff837fb","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=312a9a3d7e61","./campaign.js":"./campaign.js?v=6f37fb1ba6fb","./campaign-panel.js":"./campaign-panel.js?v=6239fba6c5a0","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=c8b94a16fa20","./roads.js":"./roads.js?v=73dd11c9bba5"}}
+{"imports":{"./panel-focus.js":"./panel-focus.js?v=2c3af54725f1","./image-optimizer.js":"./image-optimizer.js?v=bf704111164d","./media.js":"./media.js?v=49aba51ad3b6","./map-tokens.js":"./map-tokens.js?v=cbb18978256a","./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=0b959ff837fb","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=312a9a3d7e61","./campaign.js":"./campaign.js?v=739ca0561d25","./campaign-panel.js":"./campaign-panel.js?v=6239fba6c5a0","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=c8b94a16fa20","./roads.js":"./roads.js?v=73dd11c9bba5"}}
 </script>
-<script type="module" src="./app.js?v=beb9d0bea4b1"></script>
+<script type="module" src="./app.js?v=7a7b82b37005"></script>
 </body></html>
