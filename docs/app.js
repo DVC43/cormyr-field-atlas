@@ -661,16 +661,45 @@ function sizeMap(){
  canvas.width=Math.round(width*overlayRatio);canvas.height=Math.round(height*overlayRatio);
  if(firstSize){view.home(true);firstSize=false}invalidate();
 }
-function drawPath(points,color,width,dash=[]){if(points.length<2)return;const c=overlay;c.beginPath();c.lineJoin='round';c.lineCap='round';c.lineWidth=width;c.strokeStyle=color;c.setLineDash(dash);
- c.moveTo(...view.project(...points[0]));
- for(let i=1;i<points.length;i++)c.lineTo(...view.project(...points[i]));
- c.stroke();c.setLineDash([])}
+const routeOutline='#fff2c5';
+function projectedPath(points){
+ const path=new Path2D();
+ path.moveTo(...view.project(...points[0]));
+ for(let i=1;i<points.length;i++)path.lineTo(...view.project(...points[i]));
+ return path;
+}
+function strokePath(path,color,width,dash=[]){
+ const c=overlay;c.lineJoin='round';c.lineCap='round';c.lineWidth=width;c.strokeStyle=color;
+ c.setLineDash(dash);c.stroke(path);c.setLineDash([]);
+}
+function drawPath(points,color,width,dash=[]){
+ if(points.length>=2)strokePath(projectedPath(points),color,width,dash);
+}
+const roadStyles={highway:[3,[]],road:[2.5,[8,5]],trail:[2,[.1,5]]};
+function drawRoadOverlay(){
+ const edit=mapControls.capture?.type==='road'?mapControls.capture:null;
+ if(!view.layers.roads&&!edit)return;
+ if(edit)mapControls.drawRiverGuides(overlay,view);
+ const strokes=[];
+ function addRoad(kind,points){
+   if(points.length<2)return;
+   const [width,dash]=roadStyles[kind],path=projectedPath(points);
+   strokePath(path,routeOutline,width+2);
+   strokes.push({path,width,dash});
+ }
+ for(const {road,points} of roadNetwork(campaign.mapSettings?.roads,world).paths){
+   if(road.id!==edit?.fields.item.id)addRoad(road.kind,points);
+ }
+ if(edit)addRoad(edit.fields.item.kind,sampledPath(edit.editor).map(p=>fromCanvasFraction(p,world)));
+ // Paint purple over all outlines so a crossing reads as a single junction.
+ for(const {path,width,dash} of strokes)strokePath(path,roadInk,width,dash);
+}
 function drawMeasuredRoute(points,color,stats){
  for(const stretch of stats?.difficultSegments||[])drawPath(stretch,'#a45c0c',9);
- drawPath(points,'#fff2c5',5);
+ drawPath(points,routeOutline,5);
  drawPath(points,color,2.8);
  for(const stretch of stats?.offRoadSegments||[]){
-   drawPath(stretch,'#fff2c5',3.5);
+   drawPath(stretch,routeOutline,3.5);
    drawPath(stretch,color,2.8,[5,4]);
  }
 }
@@ -710,14 +739,7 @@ function drawOverlay(){decorations.draw(view,campaign.mapSettings,mapControls.ca
    const chosen=action==='follow'&&rivers.find(r=>r.id===riverId);
    if(chosen&&followStart!==null){const p=view.project(...pointAt(chosen,followStart));c.beginPath();c.arc(...p,6,0,2*Math.PI);c.fillStyle='#f0a935';c.fill();c.stroke()}
  }
- const drawingRoad=mapControls.capture?.type==='road'?mapControls.capture.fields.item.id:null;
- if(view.layers.roads||drawingRoad){
-   const styles={highway:[3,[]],road:[2.5,[8,5]],trail:[2,[.1,5]]};
-   for(const {road,points} of roadNetwork(campaign.mapSettings?.roads,world).paths){
-     if(road.id===drawingRoad)continue;
-     const [width,dash]=styles[road.kind];drawPath(points,roadInk,width,dash);
-   }
- }
+ drawRoadOverlay();
  for(const route of journal.routes){
    if(hiddenJournalIds.has(route.id)||(screen==='route'&&route.id===draft.id))continue;
    const selectedRoute=screen==='detail'&&selected?.type==='routes'&&selected.id===route.id,points=sampledPath(route,false,world);
