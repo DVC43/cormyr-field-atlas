@@ -1,6 +1,6 @@
 import {focusAfterRefresh} from './panel-focus.js';
 import {confirmRemoval,bindImageRemoval} from './removals.js';
-import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,photo,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=abf11069a0bf';
+import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=b88321db7886';
 import {referenceURL,linkedNotes} from './links.js';
 import {db, campaign, isDM, change, checked} from './campaign.js';
 import {escape as esc,imageField,uploadFrom,helpInfo} from './campaign-panel.js';
@@ -142,10 +142,22 @@ export class MapKey {
     $('keyTitle').textContent=title;
     $('locationIcon').innerHTML=heading?image(heading.icon,'','keyIcon'):'';
     $('locationIcon').hidden=!heading?.icon;
+    const preview=$('locationPreview');
+    preview.hidden=!heading?.photo;
+    preview.innerHTML=heading?.photo?image(heading.photo,'',''):'';
+    if(heading?.photo){
+      preview.dataset.photo=heading.photo;
+      preview.dataset.photoTitle=title;
+      preview.title='Enlarge '+title+' location image';
+      preview.setAttribute('aria-label',preview.title);
+    }else{
+      delete preview.dataset.photo;
+    }
     $('locationActions').innerHTML=heading?.actions||'';
     $('locationActions').hidden=!heading;
     $('locationType').textContent=heading?.type||'';
-    $('locationType').hidden=!heading;
+    $('locationMeta').hidden=!heading;
+    $('locationImageAction').innerHTML=heading?.imageAction?'<button type="button" class="backbtn detailLink" id="editPlaceImage">'+heading.imageAction+'</button>':'';
     $('keyStatus').textContent='';
     $('keyBack').hidden=!back;
     $('keyBack').onclick=back||null;
@@ -314,20 +326,18 @@ export class MapKey {
     // Preserve a player's pending edit and its original concurrency token during a refresh.
     const pending=background&&$('locationNote')&&$('locationNote').value!==$('locationNote').defaultValue?
       {text:$('locationNote').value,prior:this.notePrior}:null;
+    const enabled=place.enabled_fields??k.enabled;
+    const localImage=sections.find(s=>s.kind==='image')?.image_path||null;
+    const placePhoto=enabled.includes('image')?(localImage||k.image_path):null;
     const heading={
+      photo:placePhoto,imageAction:isDM()&&enabled.includes('image')?(localImage?'Edit Location Image':'Add Location Image'):'',
       icon:k.icon_path,type:k.label+(isDM()?' · '+(place.revealed?'Revealed':'DM Only'):''),
       actions:button('locatePlace','Show On Map')+(!campaign.preview?button('planFromPlace','Plan Trip From Here'):'')+
         (isDM()?button('editPlace','Edit')+button('movePlace','Move')+button('deletePlace','Delete'):'')
     };
     let body=prose(playerDetails(place))+(isDM()&&secret?.dm_details?'<h3>DM Only</h3>'+prose(secret.dm_details):'');
-    const enabled=place.enabled_fields??k.enabled;
     const visibleEntries=entries.filter(e=>enabled.includes(e.kind)&&Object.hasOwn(groups,e.kind));
-    const localImage=sections.find(s=>s.kind==='image')?.image_path||null;
-    const placePhoto=enabled.includes('image')?(localImage||k.image_path):null;
-    if(isDM()&&enabled.includes('image')){
-      body+='<div class="entryHeading"><h3>Location Image</h3>'+button('editPlaceImage',localImage?'Edit Location Image':'Add Location Image')+'</div>';
-    }
-    body+=photo(placePhoto,place.name+' Location Image')+entryDirectory(enabled,visibleEntries,this.openEntries,openOffers);
+    body+=entryDirectory(enabled,visibleEntries,this.openEntries,openOffers);
     body+='<div class="helpLine partyNotesHeading"><h3>Party Notes</h3>'+helpInfo('partyNotesTip','About Party Notes','Each player can save one note per location. Edit your note and select Save My Note again to update it. Everyone in the party can read it.')+'</div>';
     for(const n of notes){
       const author=esc(accountLabel(n.author_name));

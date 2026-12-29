@@ -1,5 +1,5 @@
 import {stageRowRemoval,bindImageRemoval} from './removals.js';
-import {db,checked,isDM,assetURL} from './campaign.js';
+import {db,checked,isDM,assetURL,rasterImageType} from './campaign.js';
 import {escape as esc,imageField,uploadFrom} from './campaign-panel.js';
 import {linkedNotes} from './links.js';
 
@@ -168,41 +168,100 @@ function offerings(group,entry,openOffers){
   return [...categories].filter(([,items])=>items.length).map(([category,items])=>
     '<div class="offeringGroup"><h5>'+esc(categoryName(category))+'</h5><ul class="offerList">'+items.join('')+'</ul></div>').join('');
 }
+const midpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
 export class PhotoViewer {
   constructor(){
-    this.viewer=$('photoDialog');this.frame=$('photoFrame');this.img=$('enlargedImage');
+    this.viewer=$('photoDialog');this.frame=$('photoFrame');this.img=$('enlargedImage');this.tab=$('photoTab');
+    this.pointers=new Map();
     $('photoClose').onclick=()=>this.viewer.close();
-    this.viewer.onclose=()=>{if(!this.viewer.open){this.img.removeAttribute('src');this.path=null}};
-    $('referenceContent').addEventListener('click',e=>{
+    this.viewer.onclose=()=>{if(!this.viewer.open)this.reset()};
+    $('referenceDialog').addEventListener('click',e=>{
       const btn=e.target.closest('[data-photo]');
-      if(btn)this.openPhoto(btn.dataset.photo,btn.querySelector('img').alt);
+      if(btn)this.openPhoto(btn.dataset.photo,btn.dataset.photoTitle||btn.querySelector('img').alt);
     });
     $('photoFit').onclick=()=>this.zoom(1);
-    $('photoIn').onclick=()=>this.zoom(this.scale*2);
-    $('photoOut').onclick=()=>this.zoom(this.scale/2);
-    this.img.onload=()=>this.zoom(1);
-    new ResizeObserver(()=>{if(this.viewer.open)this.zoom(this.scale)}).observe(this.frame);
-    this.frame.onpointerdown=e=>{
-      if(e.pointerType!=='mouse'||e.button!==0||this.scale===1)return;
-      this.frame.setPointerCapture(e.pointerId);
-      const x=e.clientX,y=e.clientY,left=this.frame.scrollLeft,top=this.frame.scrollTop;
-      this.frame.onpointermove=p=>this.frame.scrollTo(left+x-p.clientX,top+y-p.clientY);
+    this.img.onload=()=>{
+      if(!this.viewer.open||!this.img.naturalWidth)return;
+      this.zoom(1);
+      // Open only a raster image as a top-level document.
+      if(rasterImageType(this.path)){this.tab.href=this.img.src;this.tab.hidden=false}
     };
-    this.frame.onlostpointercapture=()=>{this.frame.onpointermove=null};
+    this.img.onerror=()=>{if(this.viewer.open&&this.img.hasAttribute('src'))this.unavailable()};
+    new ResizeObserver(()=>{if(this.viewer.open)this.zoom(this.scale)}).observe(this.frame);
+    this.frame.addEventListener('wheel',e=>{
+      if(!e.deltaY)return;
+      e.preventDefault();
+      const unit=e.deltaMode===1?16:e.deltaMode===2?this.frame.clientHeight:1;
+      const delta=Math.max(-240,Math.min(240,e.deltaY*unit));
+      this.zoom(this.scale*Math.exp(-delta*.003),{x:e.clientX,y:e.clientY});
+    },{passive:false});
+    this.viewer.addEventListener('keydown',e=>{
+      if(e.ctrlKey||e.metaKey||e.altKey)return;
+      switch(e.key){
+        case '+':case '=':this.zoom(this.scale*1.25);break;
+        case '-':case '−':this.zoom(this.scale/1.25);break;
+        case 'ArrowLeft':this.frame.scrollBy(-64,0);break;
+        case 'ArrowRight':this.frame.scrollBy(64,0);break;
+        case 'ArrowUp':this.frame.scrollBy(0,-64);break;
+        case 'ArrowDown':this.frame.scrollBy(0,64);break;
+        default:return;
+      }
+      e.preventDefault();
+    });
+    this.frame.onpointerdown=e=>{
+      if(e.button!==0||!this.img.naturalWidth||this.pointers.size>=2)return;
+      this.frame.focus({preventScroll:true});
+      this.frame.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      this.frame.classList.add('dragging');
+    };
+    this.frame.onpointermove=e=>{
+      const previous=this.pointers.get(e.pointerId);
+      if(!previous)return;
+      const next={x:e.clientX,y:e.clientY};
+      if(this.pointers.size===2){
+        const other=[...this.pointers.values()].find(point=>point!==previous);
+        const before=Math.hypot(previous.x-other.x,previous.y-other.y),after=Math.hypot(next.x-other.x,next.y-other.y);
+        if(before&&after)this.zoom(this.scale*after/before,midpoint(previous,other),midpoint(next,other));
+      }else this.frame.scrollBy(previous.x-next.x,previous.y-next.y);
+      this.pointers.set(e.pointerId,next);
+    };
+    this.frame.onlostpointercapture=e=>{
+      this.pointers.delete(e.pointerId);
+      this.frame.classList.toggle('dragging',this.pointers.size>0);
+    };
   }
-  zoom(scale){
-    this.scale=Math.max(1,Math.min(8,scale||1));
+  zoom(scale,from,to=from){
     const img=this.img,frame=this.frame;
-    if(img.naturalWidth&&frame.clientWidth){
-      const fit=Math.min(frame.clientWidth/img.naturalWidth,frame.clientHeight/img.naturalHeight);
-      img.style.width=Math.max(1,Math.floor(img.naturalWidth*fit*this.scale))+'px';
-    }
-    $('photoOut').disabled=this.scale===1;$('photoIn').disabled=this.scale===8;
+    if(!img.naturalWidth||!frame.clientWidth||!frame.clientHeight)return;
+    const bounds=frame.getBoundingClientRect();
+    const anchor=from||{x:bounds.left+frame.clientWidth/2,y:bounds.top+frame.clientHeight/2};
+    const target=to||anchor,old=img.getBoundingClientRect();
+    const x=(anchor.x-old.left)/old.width,y=(anchor.y-old.top)/old.height;
+    this.scale=Math.max(1,Math.min(8,scale));
+    const fit=Math.min(frame.clientWidth/img.naturalWidth,frame.clientHeight/img.naturalHeight);
+    img.style.width=Math.max(1,Math.floor(img.naturalWidth*fit*this.scale))+'px';
+    frame.classList.toggle('zoomed',this.scale>1);
+    const current=img.getBoundingClientRect();
+    frame.scrollBy(current.left+x*current.width-target.x,current.top+y*current.height-target.y);
+  }
+  reset(){
+    this.path=null;this.scale=1;this.pointers.clear();
+    this.frame.classList.remove('zoomed','dragging');
+    this.tab.hidden=true;this.tab.removeAttribute('href');
+    this.img.removeAttribute('src');this.img.style.removeProperty('width');
+    $('photoStatus').hidden=true;
+  }
+  unavailable(){
+    this.tab.hidden=true;this.tab.removeAttribute('href');
+    $('photoStatus').textContent='This image could not be loaded.';$('photoStatus').hidden=false;
   }
   openPhoto(path,label,source=assetURL(path)){
-    this.path=path;this.scale=1;
-    $('photoTitle').textContent=label;this.img.alt=label;this.img.removeAttribute('src');this.viewer.showModal();
-    source.then(url=>{if(this.path===path&&this.viewer.open)this.img.src=url}).catch(()=>{if(this.path===path)this.img.alt=label+' (image unavailable)'});
+    this.reset();this.path=path;
+    $('photoTitle').textContent=label;this.img.alt=label;
+    this.viewer.showModal();this.frame.focus({preventScroll:true});
+    source.then(url=>{if(this.path===path&&this.viewer.open)this.img.src=url})
+      .catch(()=>{if(this.path===path&&this.viewer.open)this.unavailable()});
   }
   sync(entries,placePhoto){
     if(this.viewer.open&&this.path!==placePhoto&&!entries.some(e=>e.portrait_path===this.path))this.close();

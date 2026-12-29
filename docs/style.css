@@ -173,7 +173,9 @@
 #locationIcon img{display:block}
 #referenceDialog.locationDetail h2{margin:0}
 #locationActions.btnrow{flex-wrap:wrap;overflow:visible}
-#locationType{margin:.4rem 0 1rem;color:var(--muted)}
+#locationMeta{display:flex;flex-wrap:wrap;align-items:baseline;gap:.25rem .75rem;margin:.4rem 0 1rem;color:var(--muted)}
+#locationPreview{width:3.25rem;height:2.75rem;flex:none;border:1px solid var(--line);border-radius:4px;background:var(--paper)}
+#locationPreview img{display:block;width:100%;height:100%;object-fit:contain}
 .locationDetail :is(.entryGroups,.partyNotesHeading){border-top:1px solid var(--line);margin-top:1rem;padding-top:.75rem}
 .partyNotesHeading h3{margin:0}
 dialog :is(form,fieldset,label){min-inline-size:0}
@@ -216,8 +218,10 @@ dialog textarea,#panel .editor textarea{resize:vertical;max-block-size:min(26rem
 .photoButton{padding:0;cursor:zoom-in;max-width:100%;display:block}
 #photoDialog{width:min(95vw,70rem);max-height:94dvh}
 #photoTitle{overflow-wrap:anywhere}
-#photoFrame{overflow:auto;height:60dvh;margin-top:.7rem;background:#e6e6d8;overscroll-behavior:contain}
-#enlargedImage{display:block;margin-inline:auto;max-width:none;height:auto;user-select:none}
+#photoFrame{display:flex;overflow:hidden;height:60dvh;margin-top:.45rem;background:#e6e6d8;overscroll-behavior:contain;touch-action:none}
+#photoFrame.zoomed{cursor:grab}
+#photoFrame.zoomed.dragging{cursor:grabbing}
+#enlargedImage{display:block;flex:none;margin:auto;max-width:none;height:auto;user-select:none}
 
 .regionTitle{clear:both;display:grid;grid-template-columns:minmax(0,1fr) clamp(3.5rem,27%,4.625rem);align-items:center;gap:.75rem;padding-inline-end:.375rem}
 .regionTitle h1{margin:0 0 .4rem}

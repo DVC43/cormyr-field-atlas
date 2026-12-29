@@ -43,8 +43,15 @@ export async function fileBlob(path){
   return checked(await db.storage.from('atlas').download(path));
 }
 const cache=new Map();
+export function rasterImageType(path){
+  const extension=path.split(/[?#]/,1)[0].toLowerCase().match(/\.(png|jpe?g|webp)$/)?.[1];
+  return extension?'image/'+(extension==='jpg'?'jpeg':extension):null;
+}
 export function assetURL(path){
-  if(!cache.has(path)) cache.set(path,fileBlob(path).then(blob=>URL.createObjectURL(blob)).catch(e=>{cache.delete(path);throw e}));
+  if(!cache.has(path)) cache.set(path,fileBlob(path).then(blob=>{
+    const type=rasterImageType(path);
+    return URL.createObjectURL(type&&type!==blob.type?blob.slice(0,blob.size,type):blob);
+  }).catch(e=>{cache.delete(path);throw e}));
   return cache.get(path);
 }
 export async function change(table,fields,prior,remove=false){
