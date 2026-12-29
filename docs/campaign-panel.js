@@ -179,7 +179,7 @@ export function renderLayerList(list,api){
   const manage=isDM()&&list.id==='dmLayerList';
   const {overlays,visible,baseId}=api.layerState(),loaded=new Set(overlays.map(a=>a.id));
   const artwork=manage?campaign.artwork:overlays;
-  const rows=artwork.map((art,index)=>{
+  const artworkRows=artwork.map((art,index)=>{
     const available=loaded.has(art.id)&&!art.deleting;
     let name=escape(art.name),arrows='';
     if(manage){
@@ -191,14 +191,29 @@ export function renderLayerList(list,api){
     }
     return layerRow(art,name,arrows,available,visible);
   });
-  if(manage)rows.reverse();
-  for(const [id,name,items] of [['borders','Borders',campaign.mapSettings?.borders],['roads','Highways, Roads, And Trails',campaign.mapSettings?.roads],['labels','Map Labels',campaign.mapSettings?.map_labels]]){
-    if(items?.length)rows.push(layerRow({id,name},name,'',true,visible));
+  if(manage)artworkRows.reverse();
+  const overlayRows=[];
+  for(const [id,name,items] of [['roads','Highways, Roads, And Trails',campaign.mapSettings?.roads],['borders','Borders',campaign.mapSettings?.borders],['labels','Map Labels',campaign.mapSettings?.map_labels]]){
+    if(!items?.length)continue;
+    const label=id==='roads'?'<div class="helpLine"><span>'+name+'</span>'+
+      helpInfo(list.id+'-roads-tip','About the road overlay','Hide this overlay to remove the road lines from your map. Plan Trip still uses the road network.')+'</div>':name;
+    overlayRows.push(layerRow({id,name},label,'',true,visible));
   }
-  const focusId=list.contains(document.activeElement)?document.activeElement.id:null;
-  list.innerHTML=rows.length?'<div class="visibilityHeading">Show On My Map</div><ul>'+rows.join('')+'</ul>':'<p class="hint">No map layers are available.</p>';
-  if(focusId){
-    const previous=$(focusId);
+  const focused=list.contains(document.activeElement)?document.activeElement:null;
+  const switchHeading='<div class="visibilityHeading">Show On My Map</div>';
+  let html='';
+  if(artworkRows.length){
+    html=(manage?'':'<h3>Artwork Layers</h3>')+switchHeading+'<ul>'+artworkRows.join('')+'</ul>';
+  }else if(manage&&overlayRows.length){
+    html='<p class="hint">No artwork layers are available.</p>';
+  }
+  if(overlayRows.length){
+    html+='<section aria-label="Map Overlays"><h3>Map Overlays</h3>'+(artworkRows.length?'':switchHeading)+'<ul>'+overlayRows.join('')+'</ul></section>';
+  }
+  list.innerHTML=html||'<p class="hint">No map layers are available.</p>';
+  if(focused){
+    const previous=focused.id?list.querySelector('#'+CSS.escape(focused.id)):
+      list.querySelector('button[aria-describedby='+CSS.escape(focused.getAttribute('aria-describedby'))+']');
     const target=previous&&!previous.disabled?previous:previous?.closest('li')?.querySelector('.layerName')||list.closest('dialog').querySelector('.dialogHead .iconbutton');
     target.focus({preventScroll:true});
   }
