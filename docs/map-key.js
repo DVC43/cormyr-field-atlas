@@ -1,3 +1,4 @@
+import {iconSize,setupIconSizeEditor} from './place-icon-size.js';
 import {focusAfterRefresh} from './panel-focus.js';
 import {confirmRemoval,bindImageRemoval} from './removals.js';
 import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=b88321db7886';
@@ -14,8 +15,6 @@ const area = (id,label,value,max) => '<label>'+label+'<textarea id="'+id+'" maxl
 const check = (id,label,on) => '<label class="inlineCheck"><input type="checkbox" id="'+id+'" '+(on?'checked':'')+'>'+esc(label)+'</label>';
 const image = (path,label,css) => path?'<img data-media="'+esc(path)+'" class="'+css+'" alt="'+esc(label)+'">':'';
 const prose = text => '<p class="noteText">'+linkedNotes(text,esc)+'</p>';
-// Longest side in screen pixels, with gradual growth from 1× through 6× zoom.
-export const iconSize = zoom => 36.4*Math.sqrt(Math.min(6,Math.max(1,zoom)));
 const compareName = field => (a,b)=>a[field].localeCompare(b[field]);
 
 const detailsLimit=30000;
@@ -95,6 +94,17 @@ async function notesFor(place){
 export class MapKey {
   constructor(api){
     this.api=api;
+    this.syncIconSize=setupIconSizeEditor($('placeSizeControls'),loadImages,async (place,fields)=>{
+      if(!isDM())throw new Error('Only the DM can adjust a map icon size.');
+      const version=checked(await db.rpc('atlas_save_place',{place_id:place.id,expected_version:place.version,
+        zoomed_out_px:fields.icon_min_px,zoomed_in_px:fields.icon_max_px}));
+      const saved={...place,...fields,version};
+      const index=this.places.findIndex(p=>p.id===place.id);
+      if(index>=0&&this.places[index].version<=version)this.places[index]=saved;
+      this.api.redraw();
+      this.api.refresh().catch(err=>this.api.notify(err.message));
+      return saved;
+    });
     this.expanded=new Set();this.photos=new PhotoViewer();
     this.openEntries=new Set();bindEntryDisclosures($('referenceContent'),this.openEntries);
     $('referenceContent').addEventListener('toggle',e=>{
@@ -108,7 +118,7 @@ export class MapKey {
     this.epoch=0;
     $('closeReference').onclick=()=>$('referenceDialog').close();
     $('referenceDialog').addEventListener('close',()=>{
-      if(!$('referenceDialog').open){this.page=null;this.searchText='';this.visibility='all';this.placeId=null;this.openEntries.clear();this.epoch++;this.photos.close()}
+      if(!$('referenceDialog').open){this.syncIconSize(null);this.page=null;this.searchText='';this.visibility='all';this.placeId=null;this.openEntries.clear();this.epoch++;this.photos.close()}
     });
   }
   sync(types,places){
@@ -125,6 +135,7 @@ export class MapKey {
       const restore=focusAfterRefresh($('referenceDialog'),'#legendSearch');this.legendResults();restore();
     }
     if(this.page==='detail'){
+      if(!isDM())this.syncIconSize(null);
       const place=this.places.find(p=>p.id===this.placeId);
       if(!place){
         const restore=focusAfterRefresh($('referenceDialog'),'#legendSearch');
@@ -135,6 +146,7 @@ export class MapKey {
   }
   show(page,title,body,back,heading=null){
     if(page!=='detail')this.photos.close();
+    this.syncIconSize(heading?.sizePlace,heading?.icon);
     this.page=page;
     this.epoch++;
     $('referenceDialog').classList.toggle('dmLegend',page==='legend'&&isDM());
@@ -315,7 +327,7 @@ export class MapKey {
     }
     const [sections,secret,notes,entries]=records;
     if(token!==this.epoch||!$('referenceDialog').open)return;
-    const stamp=JSON.stringify([place.id,place.version,k.version,entries,notes.map(n=>[n.id,n.version])]);
+    const stamp=JSON.stringify([place.id,place.version,k.version,isDM(),entries,notes.map(n=>[n.id,n.version])]);
     if(background&&(this.detailStamp===stamp||$('removalDialog').open))return;
     this.detailStamp=stamp;
     const restore=background&&focusAfterRefresh($('referenceDialog'),'#locatePlace');
@@ -330,6 +342,7 @@ export class MapKey {
     const localImage=sections.find(s=>s.kind==='image')?.image_path||null;
     const placePhoto=enabled.includes('image')?(localImage||k.image_path):null;
     const heading={
+      sizePlace:isDM()&&Object.hasOwn(place,'icon_min_px')?place:null,
       photo:placePhoto,imageAction:isDM()&&enabled.includes('image')?(localImage?'Edit Location Image':'Add Location Image'):'',
       icon:k.icon_path,type:k.label+(isDM()?' · '+(place.revealed?'Revealed':'DM Only'):''),
       actions:button('locatePlace','Show On Map')+(!campaign.preview?button('planFromPlace','Plan Trip From Here'):'')+
@@ -509,13 +522,13 @@ export class MapKey {
     },'submit');
   }
   draw(ctx,view,preview=null){
-    const size=iconSize(view.cam.zoom),radius=size/2+1;
     const icons=new Map(this.types.map(k=>[k.id,this.icons.get(k.icon_path)]));
     ctx.save();
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     const transform=ctx.getTransform();
     const places=preview?[...this.places.filter(p=>p.id!==preview.id),preview]:this.places;
     for(const p of places){
+      const size=iconSize(view.cam.zoom,p),radius=size/2+1;
       const [x,y]=view.project(p.x*view.world.w,p.y*view.world.h);
       if(x < -radius||y < -radius||x>view.w+radius||y>view.h+radius)continue;
       const img=icons.get(p.type_id);
@@ -529,8 +542,8 @@ export class MapKey {
     ctx.restore();
   }
   placeAt(x,y,view){
-    const radius=iconSize(view.cam.zoom)/2+1;
     const hit=p=>{
+      const radius=iconSize(view.cam.zoom,p)/2+1;
       const [sx,sy]=view.project(p.x*view.world.w,p.y*view.world.h);
       return Math.abs(sx-x)<=radius&&Math.abs(sy-y)<=radius;
     };
