@@ -17,6 +17,43 @@ const image = (path,label,css) => path?'<img data-media="'+esc(path)+'" class="'
 const prose = text => '<p class="noteText">'+linkedNotes(text,esc)+'</p>';
 const compareName = field => (a,b)=>a[field].localeCompare(b[field]);
 
+function bindKeySizeEditor(type) {
+  const panel=$('keySizeRange'), toggle=$('adjustKeyIconSize'), file=$('keyIcon');
+  const editor=bindIconSizeFields(panel,loadImages);
+  let staged=type;
+  const previewIcon=()=>editor.setImage(type?.icon_path,($('keyLabel').value.trim()||'Legend')+' map icon',file.files[0]);
+  function setOpen(open) {
+    panel.disabled=panel.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+    if(open){
+      editor.start(staged);
+      previewIcon();
+      panel.elements.zoomedOut.focus();
+    }else toggle.focus();
+  }
+  toggle.onclick=()=>setOpen(panel.hidden);
+  file.addEventListener('change',()=>{if(!panel.hidden)previewIcon()});
+  $('cancelKeySize').onclick=()=>setOpen(false);
+  const apply=$('applyKeySize');
+  apply.onclick=()=>{
+    for(const input of panel.querySelectorAll('input')){
+      if(!input.reportValidity())return;
+    }
+    staged=editor.fields();
+    setOpen(false);
+  };
+  panel.onkeydown=event=>{
+    if(event.key==='Enter' && event.target.matches('input')){
+      event.preventDefault();
+      apply.click();
+    }
+  };
+  // Saving the key also accepts a valid range while the editor is open.
+  return ()=>panel.hidden
+    ? {icon_min_px:staged?.icon_min_px??null,icon_max_px:staged?.icon_max_px??null}
+    : editor.fields();
+}
+
 const detailsLimit=30000;
 function playerDetails(place){
   // Legacy references were public. Surface them in the same editable text as new links.
@@ -270,8 +307,10 @@ export class MapKey {
     const enabled=k?.enabled||[];
     const existingType=k??this.types[0];
     const sizeFields=!existingType||Object.hasOwn(existingType,'icon_min_px')?
-      '<fieldset id="keySizeRange"><legend>Default Map Icon Size</legend><div class="sizeContent" data-size-fields></div>'+
-      '<button class="backbtn detailLink" type="button" data-reset-size>Use Atlas Default</button></fieldset>':'';
+      '<div><button type="button" class="backbtn detailLink" id="adjustKeyIconSize" aria-expanded="false" aria-controls="keySizeRange">Adjust Map Icon Size</button>'+
+      '<fieldset id="keySizeRange" hidden disabled><legend>Default Map Icon Size</legend><div class="sizeContent" data-size-fields></div>'+
+      '<div class="btnrow"><button type="button" id="applyKeySize" class="btn primary">Apply</button>'+button('cancelKeySize','Cancel')+
+      '<button class="backbtn detailLink" type="button" data-reset-size>Use Atlas Default</button></div></fieldset></div>':'';
     const iconTip='For clear detail at high zoom, use an original icon at least 256 pixels on its longest side.';
     this.show('edit',k?'Edit Key Entry':'New Key Entry','<form id="keyForm">'+textField('keyLabel','Icon Label',k?.label,120)+
       image(k?.icon_path,'Current icon','keyIcon')+imageField('keyIcon',k?'Replace Icon (Optional)':'Icon Image',{required:!k,labelTip:iconTip})+
@@ -281,14 +320,7 @@ export class MapKey {
       '<fieldset><legend>Optional Location Fields</legend><div class="fieldChecks">'+Object.entries(options).map(([id,title])=>check('enable-'+id,title,enabled.includes(id))).join('')+'</div></fieldset>'+
       '<fieldset class="fieldGroup" id="keyDefault">'+image(k?.image_path,'Current default image','keyPhoto')+imageField('typeImage','Default Location Image (Optional)')+(k?.image_path?check('clearDefault','Remove Default Image',false):'')+'</fieldset>'+
       '<div class="btnrow"><button type="submit" class="btn primary">Save Key Entry</button>'+(k?button('deleteKey','Delete Key Type'):'')+'</div></form>',()=>this.list());
-    const editor=$('keySizeRange') && bindIconSizeFields($('keySizeRange'),loadImages);
-    if(editor){
-      const fileInput=$('keyIcon');
-      const previewIcon=()=>editor.setImage(k?.icon_path,($('keyLabel').value.trim()||'Legend')+' map icon',fileInput.files[0]);
-      editor.start(k);
-      previewIcon();
-      fileInput.addEventListener('change',previewIcon);
-    }
+    const readSize=$('keySizeRange') && bindKeySizeEditor(k);
     bindImageRemoval($('clearDefault'),$('typeImage'));
     if(k)listen('deleteKey',()=>this.deleteType(k));
     const toggle=()=>$('keyDefault').disabled=$('keyDefault').hidden=!$('enable-image').checked;
@@ -296,8 +328,8 @@ export class MapKey {
     listen('keyForm',async()=>{
       const icon=$('keyIcon').files[0],file=$('clearDefault')?.checked?null:$('typeImage').files[0];
       const fields={label:$('keyLabel').value.trim(),details:$('keyDetails').value,enabled:Object.keys(options).filter(id=>$('enable-'+id).checked)};
-      if(editor){
-        const range=editor.fields();
+      if(readSize){
+        const range=readSize();
         if(k || range.icon_min_px!=null)Object.assign(fields,range);
       }
       fields.show_in_player_legend=$('showInPlayerLegend').checked;
