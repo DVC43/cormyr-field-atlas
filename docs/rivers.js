@@ -170,6 +170,7 @@ function matchCrossing(route,river,hit,enter,leave,scale){
 }
 export function scanRivers(route,rivers,scale,water){
   const channels=route.edges.map(()=>[]),events=[];
+  const mainNames=new Map(rivers.filter(r=>!r.main_river_id).map(r=>[r.id,r.name]));
   for(const river of rivers){
     const wet=[],hits=[];
     for(const [i,leg] of route.edges.entries()){
@@ -199,10 +200,29 @@ export function scanRivers(route,rivers,scale,water){
       const hit=hits.find(h=>h.at>=enter-1e-9&&h.at<=leave+1e-9);
       if(!hit)continue;
       const marked=matchCrossing(route,river,hit,enter,leave,scale);
-      events.push({at:hit.at,river:river.name,type:marked?.type,minutes:marked?.delay_min??null});
+      const parent=river.main_river_id;
+      const name=parent?mainNames.get(parent)+' · '+river.name:river.name;
+      const event={at:hit.at,river:name,type:marked?.type,minutes:marked?.delay_min??null};
+      // Meeting the main channel at the exact fork is one bank-to-bank crossing.
+      // Keep separate crossings of the two channels on either side of an island.
+      const junction=parent && (hit.station<1e-8 || (Number.isFinite(river.rejoin_at)&&river.length-hit.station<1e-8));
+      events.push({event,group:parent||river.id,main:!parent,junction});
     }
   }
-  return {channels:channels.map(merge),events:events.sort((a,b)=>a.at-b.at)};
+  const crossings=[];
+  for(const entry of events.sort((a,b)=>a.event.at-b.event.at)){
+    let match;
+    for(let i=crossings.length-1;i>=0 && entry.event.at-crossings[i].event.at<1e-8;i--){
+      const other=crossings[i];
+      if(entry.group===other.group && ((entry.junction&&(other.main||other.junction)) || (entry.main&&other.junction))){match=other;break}
+    }
+    if(!match)crossings.push(entry);
+    else{
+      if(!match.event.type && entry.event.type)match.event=entry.event;
+      match.junction=true;
+    }
+  }
+  return {channels:channels.map(merge),events:crossings.map(item=>item.event)};
 }
 export function drawRivers(ctx,view,rivers,selected,review=false){
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';

@@ -1,6 +1,7 @@
 import {fromCanvasFraction,inArea,toCanvasFraction} from './map-geometry.js';
 import {sampledPath} from './path-shape.js';
 import {drawRivers,pointAt,projectPoint,riverPaths} from './rivers.js';
+import {riverGroups} from './river-channels.js';
 import {originalTerrain} from './travel.js';
 
 class ReviewPanel {
@@ -86,23 +87,80 @@ export class RiverReview extends ReviewPanel {
   constructor(map,world) {
     super();
     this.world=world;
+    this.records=map.rivers||[];
     this.paths=riverPaths(map,world);
+    this.groups=riverGroups(this.paths);
     this.hits=null;
+    this.whole=false;
   }
 
   mount(root,actions) {
     this.bind(root,actions,{title:'Review Rivers',id:'reviewRiver',editLabel:'Edit Centerline',
-      placeholder:this.paths.length?'Choose A River':'No Saved Rivers',choices:this.paths.map(r=>r.name+' · '+r.width_ft+' ft')});
+      placeholder:this.groups.length?'Choose A River':'No Saved Rivers',choices:this.groups.map(({main})=>main.name+' · '+main.width_ft+' ft')});
+    this.list.parentElement.insertAdjacentHTML('afterend','<label hidden>Channel<select id="reviewChannel"></select></label>');
+    this.channelList=root.querySelector('#reviewChannel');
+    this.channelList.onchange=()=>{
+      const index=Number(this.channelList.value),group=this.group();
+      this.whole=index<0;
+      this.selected=this.whole?this.paths.indexOf(group.main):index;
+      this.hits=null;
+      actions.locate(this.frame());this.update();actions.redraw();
+    };
+    this.editButton.insertAdjacentHTML('beforebegin','<button type="button" class="btn" data-add>Add Branch</button><button type="button" class="btn" data-channel>Edit Channel</button>');
+    this.addButton=root.querySelector('[data-add]');
+    this.channelButton=root.querySelector('[data-channel]');
+    this.addButton.onclick=()=>actions.addBranch(this.group());
+    this.channelButton.onclick=()=>actions.channel(this.pathDraft());
+    this.update();
+  }
+
+  group(){
+    const r=this.paths[this.selected];
+    return r && this.groups.find(g=>g.main.id===(r.main_river_id||r.id));
+  }
+
+  pathDraft(){
+    const record=this.records[this.selected],group=this.group();
+    return record.id===group.main.id?{...record,branches:this.records.filter(r=>r.main_river_id===record.id)}:record;
+  }
+
+  frame(){
+    const group=this.group();
+    if(!group)return [];
+    const paths=this.whole?[group.main,...group.branches]:[this.paths[this.selected]];
+    return paths.flatMap(p=>p.edges.length?[p.edges[0].a,...p.edges.map(e=>e.b)]:[]).map(p=>toCanvasFraction(p,this.world));
   }
 
   select(index) {
-    if(!this.hits?.some(hit=>hit.index===index))this.hits=null;
-    const edges=this.paths[index]?.edges;
-    if(!edges?.length)return [];
-    return [edges[0].a,...edges.map(e=>e.b)].map(p=>toCanvasFraction(p,this.world));
+    const group=this.groups[index];
+    this.selected=group?this.paths.indexOf(group.main):-1;
+    this.whole=Boolean(group?.branches.length);
+    if(!this.hits?.some(hit=>hit.index===this.selected))this.hits=null;
+    return this.frame();
+  }
+
+  update(){
+    super.update();
+    const group=this.group(),multi=Boolean(group?.branches.length);
+    this.list.value=String(group?this.groups.indexOf(group):-1);
+    if(!this.channelList)return;
+    this.channelList.parentElement.hidden=!multi;
+    if(this.listedGroup!==group){
+      this.listedGroup=group;
+      this.channelList.replaceChildren(new Option('Whole River','-1'));
+      if(group){
+        this.channelList.add(new Option('Main Channel',String(this.paths.indexOf(group.main))));
+        for(const branch of group.branches)this.channelList.add(new Option(branch.name,String(this.paths.indexOf(branch))));
+      }
+    }
+    this.channelList.value=String(this.whole?-1:this.selected);
+    this.addButton.disabled=!group;
+    this.editButton.disabled=!group||(this.whole&&multi);
+    this.channelButton.disabled=this.editButton.disabled;
   }
 
   inspect(point,scale) {
+    this.whole=false;
     const p=fromCanvasFraction(point,this.world),tolerance=12/scale;
     this.hits=[];
     for(const [index,river] of this.paths.entries()){
@@ -125,8 +183,11 @@ export class RiverReview extends ReviewPanel {
   description() {
     const river=this.paths[this.selected];
     if(!river)return this.hits?'No mapped river here.':'Select a river from the list or on the map. Select a marked crossing to see its delay.';
+    const group=this.group();
+    if(this.whole && group.branches.length)return group.main.name+' · '+(group.branches.length+1)+' channels. Choose a channel to inspect or edit it.';
     const n=river.crossings.length;
     const parts=[river.width_ft+' ft bank to bank',n+' marked '+(n===1?'crossing':'crossings')];
+    if(group.branches.length)parts.unshift(river===group.main?'Main Channel':river.name);
     const hit=this.hits?.find(h=>h.index===this.selected);
     for(const site of hit?.sites??[])parts.push(site.type+' · '+site.delay_min+' min');
     const nearby=this.hits?.filter(h=>h.index!==this.selected).map(h=>this.paths[h.index].name);
@@ -136,7 +197,9 @@ export class RiverReview extends ReviewPanel {
 
   draw(ctx,view) {
     const river=this.paths[this.selected];
-    const ordered=river?[...this.paths.filter(r=>r!==river),river]:this.paths;
-    drawRivers(ctx,view,ordered,river?.id,true);
+    const group=this.group();
+    const selected=new Set(this.whole&&group?[group.main,...group.branches]:[river]);
+    drawRivers(ctx,view,this.paths.filter(p=>!selected.has(p)),null);
+    for(const path of selected)if(path)drawRivers(ctx,view,[path],path.id,true);
   }
 }
