@@ -204,18 +204,21 @@ export function scanRivers(route,rivers,scale,water){
   }
   return {channels:channels.map(merge),events:events.sort((a,b)=>a.at-b.at)};
 }
-export function drawRivers(ctx,view,rivers,selected){
+export function drawRivers(ctx,view,rivers,selected,review=false){
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
   for(const river of rivers){
     if(!river.edges.length)continue;
     ctx.beginPath();ctx.moveTo(...view.project(...river.edges[0].a));
     for(const edge of river.edges)ctx.lineTo(...view.project(...edge.b));
+    if(review&&river.id===selected){
+      ctx.strokeStyle='#f3c16ccc';ctx.lineWidth=Math.max(7,2*river.radius*view.scale+4);ctx.stroke();
+    }
     ctx.strokeStyle='#20769955';ctx.lineWidth=Math.max(2,2*river.radius*view.scale);ctx.stroke();
     ctx.strokeStyle=river.id===selected?'#074a75':'#286c86';ctx.lineWidth=1.5;ctx.stroke();
     for(const site of river.crossings){
       const [x,y]=view.project(...pointAt(river,site.position*river.length));
       ctx.strokeStyle='#67492e';ctx.lineWidth=1.5;
-      const half=river.markerHalf*view.scale;
+      const half=Math.max(review?3:0,river.markerHalf*view.scale);
       ctx.fillStyle='#fff5ce80';ctx.fillRect(x-half,y-half,2*half,2*half);
       ctx.strokeRect(x-half,y-half,2*half,2*half);
       if(half>7){ctx.fillStyle='#67492e';ctx.fillRect(x-2,y-2,4,4)}
