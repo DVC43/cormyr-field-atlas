@@ -1,4 +1,4 @@
-import {iconSize,setupIconSizeEditor} from './place-icon-size.js';
+import {iconSize,bindIconSizeFields,setupIconSizeEditor} from './place-icon-size.js';
 import {focusAfterRefresh} from './panel-focus.js';
 import {confirmRemoval,bindImageRemoval} from './removals.js';
 import {groups,entriesFor,entryDirectory,entryFields,readEntry,bindEntryEditor,loadImages,PhotoViewer,bindEntryDisclosures} from './place-entries.js?v=b88321db7886';
@@ -113,6 +113,7 @@ export class MapKey {
       }
     },true);
     this.types=[];
+    this.typeById=new Map();
     this.places=[];
     this.icons=new Map();
     this.epoch=0;
@@ -125,6 +126,7 @@ export class MapKey {
     this.places=places.filter(p=>isDM()||p.revealed).sort(compareName('name'));
     const used=new Set(this.places.map(p=>p.type_id));
     this.types=types.filter(k=>isDM()||used.has(k.id)).sort(compareName('label'));
+    this.typeById=new Map(this.types.map(k=>[k.id,k]));
     for(const k of this.types){
       if(this.icons.has(k.icon_path))continue;
       this.icons.set(k.icon_path,null);
@@ -146,7 +148,7 @@ export class MapKey {
   }
   show(page,title,body,back,heading=null){
     if(page!=='detail')this.photos.close();
-    this.syncIconSize(heading?.sizePlace,heading?.icon);
+    this.syncIconSize(heading?.sizePlace,heading?.keyType);
     this.page=page;
     this.epoch++;
     $('referenceDialog').classList.toggle('dmLegend',page==='legend'&&isDM());
@@ -266,15 +268,27 @@ export class MapKey {
   editType(k){
     if(!isDM())return;
     const enabled=k?.enabled||[];
+    const existingType=k??this.types[0];
+    const sizeFields=!existingType||Object.hasOwn(existingType,'icon_min_px')?
+      '<fieldset id="keySizeRange"><legend>Default Map Icon Size</legend><div class="sizeContent" data-size-fields></div>'+
+      '<button class="backbtn detailLink" type="button" data-reset-size>Use Atlas Default</button></fieldset>':'';
     const iconTip='For clear detail at high zoom, use an original icon at least 256 pixels on its longest side.';
     this.show('edit',k?'Edit Key Entry':'New Key Entry','<form id="keyForm">'+textField('keyLabel','Icon Label',k?.label,120)+
       image(k?.icon_path,'Current icon','keyIcon')+imageField('keyIcon',k?'Replace Icon (Optional)':'Icon Image',{required:!k,labelTip:iconTip})+
-      area('keyDetails','Icon Details (Optional)',k?.details,15000)+
+      sizeFields+area('keyDetails','Icon Details (Optional)',k?.details,15000)+
       '<div class="helpLine">'+check('showInPlayerLegend','Show In Player Legend',k?.show_in_player_legend??true)+
       helpInfo('playerLegendTip','About Show In Player Legend','Players can always search for revealed locations by name or open them on the map.')+'</div>'+
       '<fieldset><legend>Optional Location Fields</legend><div class="fieldChecks">'+Object.entries(options).map(([id,title])=>check('enable-'+id,title,enabled.includes(id))).join('')+'</div></fieldset>'+
       '<fieldset class="fieldGroup" id="keyDefault">'+image(k?.image_path,'Current default image','keyPhoto')+imageField('typeImage','Default Location Image (Optional)')+(k?.image_path?check('clearDefault','Remove Default Image',false):'')+'</fieldset>'+
       '<div class="btnrow"><button type="submit" class="btn primary">Save Key Entry</button>'+(k?button('deleteKey','Delete Key Type'):'')+'</div></form>',()=>this.list());
+    const editor=$('keySizeRange') && bindIconSizeFields($('keySizeRange'),loadImages);
+    if(editor){
+      const fileInput=$('keyIcon');
+      const previewIcon=()=>editor.setImage(k?.icon_path,($('keyLabel').value.trim()||'Legend')+' map icon',fileInput.files[0]);
+      editor.start(k);
+      previewIcon();
+      fileInput.addEventListener('change',previewIcon);
+    }
     bindImageRemoval($('clearDefault'),$('typeImage'));
     if(k)listen('deleteKey',()=>this.deleteType(k));
     const toggle=()=>$('keyDefault').disabled=$('keyDefault').hidden=!$('enable-image').checked;
@@ -282,6 +296,10 @@ export class MapKey {
     listen('keyForm',async()=>{
       const icon=$('keyIcon').files[0],file=$('clearDefault')?.checked?null:$('typeImage').files[0];
       const fields={label:$('keyLabel').value.trim(),details:$('keyDetails').value,enabled:Object.keys(options).filter(id=>$('enable-'+id).checked)};
+      if(editor){
+        const range=editor.fields();
+        if(k || range.icon_min_px!=null)Object.assign(fields,range);
+      }
       fields.show_in_player_legend=$('showInPlayerLegend').checked;
       const previous=$('clearDefault')?.checked?null:k?.image_path;
       fields.image_path=fields.enabled.includes('image')?(file?await uploadFrom($('typeImage')):previous||null):null;
@@ -302,7 +320,7 @@ export class MapKey {
     this.api.notify('Key deleted. '+count+' '+(count===1?'location':'locations')+' removed. '+archived+' party '+(archived===1?'note':'notes')+' moved to the field journal.');
   }
   async detail(place,background=false){
-    const k=this.types.find(t=>t.id===place.type_id);
+    const k=this.typeById.get(place.type_id);
     if(!k)return this.list();
     if(!background){
       if(this.placeId!==place.id)this.openEntries.clear();
@@ -342,7 +360,7 @@ export class MapKey {
     const localImage=sections.find(s=>s.kind==='image')?.image_path||null;
     const placePhoto=enabled.includes('image')?(localImage||k.image_path):null;
     const heading={
-      sizePlace:isDM()&&Object.hasOwn(place,'icon_min_px')?place:null,
+      keyType:k,sizePlace:isDM()&&Object.hasOwn(place,'icon_min_px')?place:null,
       photo:placePhoto,imageAction:isDM()&&enabled.includes('image')?(localImage?'Edit Location Image':'Add Location Image'):'',
       icon:k.icon_path,type:k.label+(isDM()?' · '+(place.revealed?'Revealed':'DM Only'):''),
       actions:button('locatePlace','Show On Map')+(!campaign.preview?button('planFromPlace','Plan Trip From Here'):'')+
@@ -521,17 +539,19 @@ export class MapKey {
       await this.saveLocation(form,k,p,changes);
     },'submit');
   }
+  sizeAt(zoom,place){
+    return iconSize(zoom,place,this.typeById.get(place.type_id));
+  }
   draw(ctx,view,preview=null){
-    const icons=new Map(this.types.map(k=>[k.id,this.icons.get(k.icon_path)]));
     ctx.save();
     ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     const transform=ctx.getTransform();
     const places=preview?[...this.places.filter(p=>p.id!==preview.id),preview]:this.places;
     for(const p of places){
-      const size=iconSize(view.cam.zoom,p),radius=size/2+1;
+      const size=this.sizeAt(view.cam.zoom,p),radius=size/2+1;
       const [x,y]=view.project(p.x*view.world.w,p.y*view.world.h);
       if(x < -radius||y < -radius||x>view.w+radius||y>view.h+radius)continue;
-      const img=icons.get(p.type_id);
+      const img=this.icons.get(this.typeById.get(p.type_id)?.icon_path);
       ctx.globalAlpha=p.revealed?1:0.62;
       if(img){
         const scale=size/Math.max(img.naturalWidth,img.naturalHeight),w=img.naturalWidth*scale,h=img.naturalHeight*scale;
@@ -543,7 +563,7 @@ export class MapKey {
   }
   placeAt(x,y,view){
     const hit=p=>{
-      const radius=iconSize(view.cam.zoom,p)/2+1;
+      const radius=this.sizeAt(view.cam.zoom,p)/2+1;
       const [sx,sy]=view.project(p.x*view.world.w,p.y*view.world.h);
       return Math.abs(sx-x)<=radius&&Math.abs(sy-y)<=radius;
     };
