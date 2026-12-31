@@ -1,7 +1,7 @@
 import {fromCanvasFraction,inArea,toCanvasFraction} from './map-geometry.js';
 import {sampledPath} from './path-shape.js';
 import {drawRivers,pointAt,projectPoint,riverPaths} from './rivers.js';
-import {riverGroups} from './river-channels.js';
+import {channelDescendants,riverGroups} from './river-channels.js';
 import {originalTerrain} from './travel.js';
 
 class ReviewPanel {
@@ -109,7 +109,7 @@ export class RiverReview extends ReviewPanel {
     this.editButton.insertAdjacentHTML('beforebegin','<button type="button" class="btn" data-add>Add Branch</button><button type="button" class="btn" data-channel>Edit Channel</button>');
     this.addButton=root.querySelector('[data-add]');
     this.channelButton=root.querySelector('[data-channel]');
-    this.addButton.onclick=()=>actions.addBranch(this.group());
+    this.addButton.onclick=()=>actions.addBranch(this.group(),this.paths[this.selected]);
     this.channelButton.onclick=()=>actions.channel(this.pathDraft());
     this.update();
   }
@@ -120,8 +120,8 @@ export class RiverReview extends ReviewPanel {
   }
 
   pathDraft(){
-    const record=this.records[this.selected],group=this.group();
-    return record.id===group.main.id?{...record,branches:this.records.filter(r=>r.main_river_id===record.id)}:record;
+    const record=this.records[this.selected];
+    return {...record,branches:channelDescendants(this.records,record.id)};
   }
 
   frame(){
@@ -150,7 +150,7 @@ export class RiverReview extends ReviewPanel {
       this.channelList.replaceChildren(new Option('Whole River','-1'));
       if(group){
         this.channelList.add(new Option('Main Channel',String(this.paths.indexOf(group.main))));
-        for(const branch of group.branches)this.channelList.add(new Option(branch.name,String(this.paths.indexOf(branch))));
+        for(const branch of group.branches)this.channelList.add(new Option(group.labels.get(branch.id),String(this.paths.indexOf(branch))));
       }
     }
     this.channelList.value=String(this.whole?-1:this.selected);
@@ -187,7 +187,7 @@ export class RiverReview extends ReviewPanel {
     if(this.whole && group.branches.length)return group.main.name+' · '+(group.branches.length+1)+' channels. Choose a channel to inspect or edit it.';
     const n=river.crossings.length;
     const parts=[river.width_ft+' ft bank to bank',n+' marked '+(n===1?'crossing':'crossings')];
-    if(group.branches.length)parts.unshift(river===group.main?'Main Channel':river.name);
+    if(group.branches.length)parts.unshift(river===group.main?'Main Channel':group.labels.get(river.id));
     const hit=this.hits?.find(h=>h.index===this.selected);
     for(const site of hit?.sites??[])parts.push(site.type+' · '+site.delay_min+' min');
     const nearby=this.hits?.filter(h=>h.index!==this.selected).map(h=>this.paths[h.index].name);

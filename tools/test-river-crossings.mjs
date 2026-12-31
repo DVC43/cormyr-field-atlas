@@ -1,6 +1,6 @@
 // Run with node tools/test-river-crossings.mjs.
 import assert from 'node:assert/strict';
-import {editSites,reshapeRiver,riverGroups,saveChannel} from '../docs/river-channels.js';
+import {channelDescendants,editSites,reshapeRiver,riverGroups,saveChannel} from '../docs/river-channels.js';
 import {attachCrossings,followRiver,riverPaths,pointAt} from '../docs/rivers.js';
 import {PathEditor} from '../docs/path-editor.js';
 import {estimateOnMap} from '../docs/map-geometry.js';
@@ -65,3 +65,62 @@ assert.equal(riverGroups(saved).length,1);
 assert.equal(riverGroups(saved)[0].branches[0].id,'east');
 assert.deepEqual(branch.points,[[.5,.3],[.7,.5],[.5,.7]]);
 console.log('Branch junctions, channel crossings, main-channel edits, and boat travel passed.');
+
+// Nested branch stations refer to their immediate parent, even when rows
+// arrive out of order. A sibling which happens to meet the fork is independent.
+const nested={id:'mill',name:'Mill Stream',main_river_id:main.id,parent_channel_id:branch.id,
+  width_ft:7,start_at:.25,rejoin_at:.75,points:[[.6,.4],[.8,.5],[.6,.6]],
+  crossings:[{position:.5,type:'ford',delay_min:11}]};
+const openFork={id:'mill-run',name:'Run',main_river_id:main.id,parent_channel_id:nested.id,
+  width_ft:3,start_at:.25,rejoin_at:null,points:[[.7,.45],[.88,.58]],crossings:[]};
+const sibling={id:'west',name:'West Channel',main_river_id:main.id,width_ft:22,start_at:.5,rejoin_at:null,
+  points:[[.5,.5],[.43,.2]],crossings:[]};
+const records=[openFork,sibling,nested,main,branch],group=riverGroups(records)[0];
+assert.equal(riverGroups(records).length,1);
+assert.deepEqual(group.branches.map(r=>r.id),['west','east','mill','mill-run']);
+assert.equal(group.labels.get(openFork.id),'East Channel › Mill Stream › Run');
+const children=channelDescendants(records,branch.id);
+assert.deepEqual(children.map(r=>r.id),['mill','mill-run']);
+const markedFork={...nested,crossings:[{position:0,type:'ferry',delay_min:17}]};
+map.rivers=[markedFork,branch,main];
+for(const ends of [[[110,40],[130,40]],[[130,40],[110,40]]]){
+  assert.deepEqual(events(ends).map(e=>e.minutes),[17]);
+}
+const unrelated={...sibling,start_at:.125,points:[[.5,.2],[.7,.6]]};
+map.rivers=[markedFork,unrelated,branch,main];
+const coincident=events([[110,40],[130,40]]);
+assert.equal(coincident.length,2);
+assert.ok(coincident.some(e=>e.minutes===17));
+assert.ok(coincident.some(e=>e.river==='River · West Channel'&&e.minutes===null));
+map.rivers=[main,branch,nested];
+assert.deepEqual(events([[90,50],[170,50]]).map(e=>e.minutes),[4,28,11]);
+
+function changeCenterline(channel,all){
+  const draft={...channel,branches:channelDescendants(all,channel.id)};
+  const editor=new PathEditor(draft,{limit:128,closed:false,sites:attachCrossings({...draft,crossings:editSites(draft)},world)});
+  editor.move({kind:'segment',index:0},[.46,.43]);editor.selected=0;editor.split();
+  return saveChannel(all,reshapeRiver(draft,editor,world));
+}
+function checkAttachments(all){
+  const paths=new Map(riverPaths({...map,rivers:all},world).map(path=>[path.id,path]));
+  for(const item of all.filter(r=>r.main_river_id)){
+    const parent=paths.get(item.parent_channel_id||item.main_river_id);
+    for(const [station,point] of [[item.start_at,item.points[0]],[item.rejoin_at,item.points.at(-1)]]){
+      if(station===null)continue;
+      const [x,y]=pointAt(parent,station*parent.length);
+      assert.ok(Math.hypot(x-point[0]*world.w,y-point[1]*world.h)<1e-7,item.name);
+    }
+  }
+}
+const fromMain=changeCenterline(main,records),fromBranch=changeCenterline(branch,records);
+for(const edited of [fromMain,fromBranch]){
+  checkAttachments(edited);
+  assert.deepEqual(edited.map(r=>[r.id,r.width_ft,r.crossings.map(c=>[c.type,c.delay_min])]),
+    records.map(r=>[r.id,r.width_ft,r.crossings.map(c=>[c.type,c.delay_min])]));
+  assert.deepEqual(edited[0].points.at(-1),openFork.points.at(-1));
+  assert.notDeepEqual(edited[0].points[0],openFork.points[0]);
+  assert.ok(edited.every(r=>!('branches' in r)));
+}
+assert.deepEqual(fromBranch[1],sibling);
+assert.deepEqual(fromBranch[3],main);
+console.log('Nested channel selection, distinct crossings, and multi-generation junction edits passed.');
