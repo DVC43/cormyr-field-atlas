@@ -71,6 +71,9 @@
 #mapEditToolbar small{flex:1 0 100%;line-height:1.35}
 #mapEditToolbar:has(small){width:min(35rem,92%);box-sizing:border-box}
 #mapEditToolbar[hidden]{display:none}
+#mapEditToolbar.terrainReview{display:grid;gap:.4rem;width:min(26rem,calc(100% - 6.5rem));max-height:45%;overflow:auto;overscroll-behavior:contain}
+.terrainReview select{width:100%;min-width:0;padding:.35rem .5rem;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:4px}
+.terrainReview p{margin:0;overflow-wrap:anywhere}
 :is(dialog,#tokenPanel) .settingsList{display:flex;flex-wrap:wrap;align-items:flex-start;gap:.625rem;list-style:none;padding:0;margin:.75rem 0 1.25rem}
 #campaignBody fieldset{min-inline-size:0}
 .settingsList li,.settingsList .btn{max-width:100%}
