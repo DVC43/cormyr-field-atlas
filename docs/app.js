@@ -10,8 +10,7 @@ import {MapControls} from './map-controls.js';
 import {estimateOnMap,toCanvasFraction,fromCanvasFraction} from './map-geometry.js';
 import {copyMode,journey,rates,oldModes,paces,itinerary,crossingItinerary} from './travel.js';
 import {linkedNotes} from './links.js';
-import {iconSize} from './place-icon-size.js';
-import {MapKey} from './map-key.js?v=793568fe7f0b';
+import {MapKey} from './map-key.js?v=5c0d3e6564c2';
 import {accountLabel} from './usernames.js';
 import {World,clamp,lengthOf,hours} from './world.js';
 import {MapRenderer} from './renderer.js';
@@ -726,7 +725,7 @@ function drawLocator(ctx){
    const item=(isPlace?mapKey.places:tokens.items).find(item=>item.id===id);
    if(!item)return;
    point=fromCanvasFraction([item.x,item.y],world);
-   radius=isPlace?iconSize(view.cam.zoom,item)/2+6:24;
+   radius=isPlace?mapKey.sizeAt(view.cam.zoom,item)/2+6:24;
  }
  const [x,y]=view.project(...point);
  ctx.save();ctx.beginPath();ctx.arc(x,y+offsetY,radius,0,2*Math.PI);
@@ -823,7 +822,7 @@ canvas.addEventListener('pointerdown',e=>{
    if(e.button===0){
      if(action==='keyPlace'){
        const [x,y]=view.project(placementIcon.x*world.w,placementIcon.y*world.h);
-       const radius=iconSize(view.cam.zoom,placementIcon)/2+1;
+       const radius=mapKey.sizeAt(view.cam.zoom,placementIcon)/2+1;
        if(Math.abs(x-p[0])<=radius&&Math.abs(y-p[1])<=radius){
          iconDrag={offset:[x-p[0],y-p[1]],preview:placementIcon};
          canvas.classList.add('moving');

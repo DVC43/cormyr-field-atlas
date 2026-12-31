@@ -4,7 +4,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#163b34"><title>Cormyr · Field Atlas</title>
 <link rel="icon" href="./assets/compass.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=ab7b47fd47a2">
+<link rel="stylesheet" href="./style.css?v=d9c90b920b5e">
 </head>
 <body>
 <header class="mast">
@@ -95,13 +95,16 @@
 <dialog aria-labelledby="keyTitle" id="referenceDialog" class="mapReference"><div class="dialogHead"><div class="referenceHeading"><button id="keyBack" type="button" class="backbtn" hidden>← Back</button><div class="locationTitleRow"><div class="locationIdentity"><span id="locationIcon" hidden></span><h2 id="keyTitle">Map Legend</h2><button type="button" class="photoButton" id="locationPreview" hidden></button></div><div id="locationActions" class="btnrow" hidden></div></div><div id="locationMeta" hidden><span id="locationType"></span><span id="locationImageAction"></span></div></div><button id="closeReference" class="iconbutton" aria-label="Close">✕</button></div><section id="placeSizeControls" hidden>
 <button type="button" class="backbtn detailLink" id="adjustIconSize" aria-expanded="false" aria-controls="placeSizeForm">Adjust Map Icon Size</button>
 <form id="placeSizeForm" hidden><fieldset aria-labelledby="adjustIconSize">
+<div class="sizeContent" data-size-fields></div>
+<div class="btnrow"><button type="submit" class="btn primary">Save</button><button type="button" class="btn" id="cancelIconSize">Cancel</button><button type="button" class="backbtn detailLink" id="defaultIconSize" data-reset-size>Use Default Size</button></div>
+</fieldset><p role="status" class="hint"></p></form></section><div id="referenceContent"></div><p id="keyStatus" role="status" class="hint"></p></dialog>
+<template id="iconSizeFields">
 <div class="sizeFields"><label>Zoomed Out Size (px)<input required type="number" min="12" max="192" step="1" name="zoomedOut"></label>
 <label>Zoomed In Size (px)<input required type="number" min="12" max="192" step="1" name="zoomedIn"></label></div>
 <div class="sizeZoom" role="group" aria-label="Preview zoom"><span>Preview</span>
 <button type="button" class="btn" data-zoom="1">1×</button><button type="button" class="btn" data-zoom="3">3×</button><button type="button" class="btn" data-zoom="6">6×</button></div>
 <div class="sizeSample"><img alt=""><output aria-live="polite"></output></div>
-<div class="btnrow"><button type="submit" class="btn primary">Save</button><button type="button" class="btn" id="cancelIconSize">Cancel</button><button type="button" class="backbtn detailLink" id="defaultIconSize">Use Default Size</button></div>
-</fieldset><p role="status" class="hint"></p></form></section><div id="referenceContent"></div><p id="keyStatus" role="status" class="hint"></p></dialog>
+</template>
 <dialog id="offerDialog" aria-labelledby="offerTitle">
   <div class="dialogHead"><h2 id="offerTitle">Add Item Or Service</h2><button type="button" class="iconbutton" id="offerClose" aria-label="Close Item Editor">✕</button></div>
   <form id="offerForm" class="editor"></form>
@@ -116,7 +119,7 @@
 <dialog id="campaignDialog" aria-labelledby="campaignTitle"><div class="dialogHead"><div><button class="backbtn" id="campaignBack" hidden type="button">← Back</button><div class="helpLine campaignHeading"><h2 id="campaignTitle">Campaign</h2><span id="campaignTitleHelp" hidden></span></div></div><button class="iconbutton" id="closeCampaign" aria-label="Close Campaign Settings">✕</button></div><div id="campaignBody"></div><p role="status" class="hint" id="campaignStatus"></p></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="./vendor/supabase.js"></script><script src="./icons.js"></script><script type="importmap">
-{"imports":{"./place-icon-size.js":"./place-icon-size.js?v=dd3916eacfef","./panel-focus.js":"./panel-focus.js?v=2c3af54725f1","./image-optimizer.js":"./image-optimizer.js?v=bf704111164d","./media.js":"./media.js?v=49aba51ad3b6","./map-tokens.js":"./map-tokens.js?v=cbb18978256a","./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=52dc68209fd5","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=312a9a3d7e61","./campaign.js":"./campaign.js?v=739ca0561d25","./campaign-panel.js":"./campaign-panel.js?v=6239fba6c5a0","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=c8b94a16fa20","./roads.js":"./roads.js?v=73dd11c9bba5"}}
+{"imports":{"./place-icon-size.js":"./place-icon-size.js?v=c85df1736f09","./panel-focus.js":"./panel-focus.js?v=2c3af54725f1","./image-optimizer.js":"./image-optimizer.js?v=bf704111164d","./media.js":"./media.js?v=49aba51ad3b6","./map-tokens.js":"./map-tokens.js?v=cbb18978256a","./config.js":"./config.js?v=cf51181","./map-controls.js":"./map-controls.js?v=52dc68209fd5","./map-geometry.js":"./map-geometry.js?v=7bfe6ed2167f","./rivers.js":"./rivers.js?v=44e5f8aa163a","./world.js":"./world.js?v=d643c3d8620b","./travel.js":"./travel.js?v=d3fb65cc02e8","./renderer.js":"./renderer.js?v=312a9a3d7e61","./campaign.js":"./campaign.js?v=739ca0561d25","./campaign-panel.js":"./campaign-panel.js?v=6239fba6c5a0","./cartography.js":"./cartography.js?v=f2941e2fc6cc","./atlas-dialogs.js":"./atlas-dialogs.js?v=339299a8c1e4","./path-shape.js":"./path-shape.js?v=e16d93fc98cf","./path-editor.js":"./path-editor.js?v=96869962c324","./players.js":"./players.js?v=2e3f2ae7a51b","./removals.js":"./removals.js?v=c8b94a16fa20","./roads.js":"./roads.js?v=73dd11c9bba5"}}
 </script>
-<script type="module" src="./app.js?v=f04f0e622bcf"></script>
+<script type="module" src="./app.js?v=7a4299113e84"></script>
 </body></html>
