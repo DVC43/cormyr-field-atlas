@@ -234,8 +234,8 @@ function boatControls(route){
  if(!waterRoute(route)||!rivers.length)return '';
  if(!rivers.some(r=>r.id===riverId))riverId=rivers[0].id;
  const option=(r,label)=>'<option value="'+esc(r.id)+'" '+(r.id===riverId?'selected':'')+'>'+esc(label)+'</option>';
- const choices=riverGroups(rivers).map(({main,branches})=>branches.length
-   ?'<optgroup label="'+esc(main.name)+'">'+option(main,'Main Channel')+branches.map(r=>option(r,r.name)).join('')+'</optgroup>'
+ const choices=riverGroups(rivers).map(({main,branches,labels})=>branches.length
+   ?'<optgroup label="'+esc(main.name)+'">'+option(main,'Main Channel')+branches.map(r=>option(r,labels.get(r.id))).join('')+'</optgroup>'
    :option(main,main.name));
  return '<label>River<select id="riverChoice">'+choices.join('')+
    '</select></label><div class="btnrow">'+iconBtn('followRiver','route','Follow River')+'</div>';

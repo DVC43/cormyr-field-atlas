@@ -4,8 +4,8 @@ import {RiverReview,TerrainReview} from './terrain-review.js';
 import {bendAt,sampledPath,shapeFields} from './path-shape.js';
 import {cartographySetup,borderForm,labelForm,roadForm} from './cartography.js';
 import {roadNetwork,snapToRoad} from './roads.js';
-import {riverGroups,branchName,editSites,reshapeRiver,saveChannel} from './river-channels.js';
-import {riverPaths,projectPoint,attachCrossings,drawRivers} from './rivers.js';
+import {riverGroups,channelDescendants,branchName,editSites,reshapeRiver,saveChannel} from './river-channels.js';
+import {parentChannelId,riverPaths,projectPoint,attachCrossings,drawRivers} from './rivers.js';
 import {change,isDM} from './campaign.js';
 import {escape as esc,show,run,closeSettings,status,settingsList,helpInfo} from './campaign-panel.js';
 import {originalTerrain,activeTerrainTypes,terrainLabel,waterKind} from './travel.js';
@@ -150,10 +150,11 @@ export class MapControls {
   riverForm(map,river){
     const existing=(map.rivers||[]).find(r=>r.id===river.id);
     const branch=Boolean(river.main_river_id);
-    const parent=branch && map.rivers.find(r=>r.id===river.main_river_id);
+    const parent=branch && map.rivers.find(r=>r.id===parentChannelId(river));
+    const rejoinLabel=river.parent_channel_id?'Rejoins '+esc(parent.name):'Rejoins Main Channel';
     const sites=settingsList(river.crossings,'site',s=>(s.removed?'Undo Removal · ':'')+(crossingTypes[s.type]??s.type)+' · '+s.delay_min+' min');
     show(branch?(existing?'Edit Branch':'Add Branch'):(existing?'Edit River':'Draw River'),'<form id="riverForm">'+
-      (branch?'<p class="hint">'+esc(parent.name)+' · '+(Number.isFinite(river.rejoin_at)?'Rejoins Main Channel':'Open Branch')+'</p>':'')+
+      (branch?'<p class="hint">Branches from '+esc(parent.name)+' · '+(Number.isFinite(river.rejoin_at)?rejoinLabel:'Open Branch')+'</p>':'')+
       '<label>'+(branch?'Branch Name':'River Name')+'<input '+(branch?'':'required ')+'maxlength="100" id="riverName" value="'+esc(river.name)+'"></label>'+
       numberField('riverWidth','Bank-To-Bank Width (Feet)',river.width_ft,.01,1000000)+
       '<p>'+river.points.length+' centerline points</p>'+
@@ -176,21 +177,22 @@ export class MapControls {
     run('riverForm',async()=>{
       const item=read();
       if(!isDM())throw new Error('Only the DM can save rivers.');
-      if(branch && !item.name)item.name=branchName(riverGroups(map.rivers).find(g=>g.main.id===parent.id));
+      if(branch && !item.name)item.name=branchName(riverGroups(map.rivers).find(g=>g.main.id===river.main_river_id));
       if(!item.name)throw new Error('Enter a river name.');
       item.crossings=item.crossings.filter(site=>!site.removed);
       const rivers=saveChannel(map.rivers,item);
       await this.save(map,{rivers});
     },'submit');
     if(existing)run('deleteRiver',async()=>{
-      const children=map.rivers.filter(r=>r.main_river_id===existing.id);
+      const children=channelDescendants(map.rivers,existing.id);
+      const affected=new Set([existing.id,...children.map(r=>r.id)]);
       const items=existing.crossings.map(site=>site.type+' · '+site.delay_min+' min');
       for(const child of children)items.push(child.name+' · '+child.crossings.length+' marked crossings');
       const noun=branch?'Branch':'River';
       if(await confirmRemoval({title:'Delete '+noun.toLowerCase()+' “'+existing.name+'”?',action:'Delete '+noun,items,
-        detail:(children.length?'This removes the main channel, its branches, and their crossings. ':'This removes this channel and its marked crossings. ')+
+        detail:(children.length?'This removes this channel, every branch listed below, and their crossings. ':'This removes this channel and its marked crossings. ')+
           'Saved routes keep their paths and recalculate their travel estimates.'})){
-        await this.save(map,{rivers:map.rivers.filter(r=>r.id!==existing.id && r.main_river_id!==existing.id)});
+        await this.save(map,{rivers:map.rivers.filter(r=>!affected.has(r.id))});
       }
     });
   }
@@ -224,8 +226,8 @@ export class MapControls {
     }):null;
     this.capture={map,type,fields,editor,points:[]};
     if(type==='river' && fields.river.main_river_id){
-      const parent=map.rivers.find(r=>r.id===fields.river.main_river_id);
-      this.capture.mainPath=riverPaths({...map,rivers:[parent]},this.api.world())[0];
+      const parent=map.rivers.find(r=>r.id===parentChannelId(fields.river));
+      this.capture.parentPath=riverPaths({...map,rivers:[parent]},this.api.world())[0];
     }
     if(type==='review')this.capture.review=fields.rivers?new RiverReview(map,this.api.world()):new TerrainReview(map);
     $('campaignDialog').close();this.api.startCapture(type);this.toolbar();this.api.redraw();
@@ -240,12 +242,12 @@ export class MapControls {
       c.review.mount(el,{
         locate:this.api.locateTerrain,redraw:this.api.redraw,
         done:()=>this.cancel(),
-        addBranch:group=>{
-          if(!current()||!group)return;
+        addBranch:(group,parent)=>{
+          if(!current()||!group||!parent)return;
           if(c.map.rivers.length>=200){this.api.notify('This map has reached its limit of 200 river channels.');return}
-          const main=group.main;
-          this.begin(c.map,'river',{river:{id:crypto.randomUUID(),main_river_id:main.id,name:branchName(group),
-            width_ft:main.width_ft,points:[],crossings:[]},newBranch:true});
+          this.begin(c.map,'river',{river:{id:crypto.randomUUID(),main_river_id:group.main.id,
+            ...(parent.id===group.main.id?{}:{parent_channel_id:parent.id}),name:branchName(group),
+            width_ft:parent.width_ft,points:[],crossings:[]},newBranch:true});
         },
         channel:river=>{
           if(!current())return;
@@ -266,12 +268,12 @@ export class MapControls {
     const [prompt,minimum]=labels[c.type],editor=c.editor,points=editor?.points||c.points;
     const finish=c.type==='scale'?'Enter Distance':'Accept';
     let drawingTip='Click to add a point. Drag a circle to move it or a diamond to bend. Select a diamond to insert or straighten.';
-    if(c.mainPath){
-      if(!points.length)drawingTip='Click the highlighted main channel to start the branch.';
-      else if(points.length>1 && this.junctionAt(c,points.at(-1))!==null)drawingTip='Rejoined the main channel. Accept the branch, or move its end to continue drawing.';
-      else drawingTip='Click to extend the branch. Click the main channel to rejoin, or accept an open end. Drag a circle to move it or a diamond to bend.';
+    if(c.parentPath){
+      if(!points.length)drawingTip='Click the highlighted parent channel to start the branch.';
+      else if(points.length>1 && this.junctionAt(c,points.at(-1))!==null)drawingTip='Rejoined the parent channel. Accept the branch, or move its end to continue drawing.';
+      else drawingTip='Click to extend the branch. Click the highlighted parent channel to rejoin, or accept an open end. Drag a circle to move it or a diamond to bend.';
     }
-    el.innerHTML='<strong>'+(c.mainPath?'Branch · '+esc(c.mainPath.name):prompt)+' ('+points.length+')</strong>'+
+    el.innerHTML='<strong>'+(c.parentPath?'Branch · '+esc(c.parentPath.name):prompt)+' ('+points.length+')</strong>'+
       (editor?'<small>'+drawingTip+'</small>'+
         button('insertPoint','Insert Point')+button('straighten','Straighten')+
         (c.type==='road'?button('connectRoadPoint','Connect To Location'):'')+
@@ -356,8 +358,8 @@ export class MapControls {
     const point=toCanvasFraction(view.worldAt(...pixel),view.world).map(n=>Math.max(0,Math.min(1,n)));
     const c=this.capture,last=drag.editor.points.length-1;
     let target=point;
-    if(c.mainPath && drag.kind==='point' && (drag.index===0 || drag.index===last)){
-      const hit=this.snapToMain(c,fromCanvasFraction(point,view.world));
+    if(c.parentPath && drag.kind==='point' && (drag.index===0 || drag.index===last)){
+      const hit=this.snapToParent(c,fromCanvasFraction(point,view.world));
       if(drag.index===0 && !hit)return;
       if(hit)target=toCanvasFraction(hit.point,view.world);
     }
@@ -387,24 +389,24 @@ export class MapControls {
     else if(type==='crossing')this.crossingForm(map,fields.river,fields.index,fields.site);
     else this.open(this.section);
   }
-  snapToMain(c,point){
-    const hit=projectPoint(c.mainPath,point);
-    return hit && hit.distance<=Math.max(12/this.api.scale(),c.mainPath.radius)?hit:null;
+  snapToParent(c,point){
+    const hit=projectPoint(c.parentPath,point);
+    return hit && hit.distance<=Math.max(12/this.api.scale(),c.parentPath.radius)?hit:null;
   }
   junctionAt(c,point){
     if(!point)return null;
-    const hit=projectPoint(c.mainPath,fromCanvasFraction(point,this.api.world()));
-    return hit && hit.distance<1e-7?hit.station/c.mainPath.length:null;
+    const hit=projectPoint(c.parentPath,fromCanvasFraction(point,this.api.world()));
+    return hit && hit.distance<1e-7?hit.station/c.parentPath.length:null;
   }
   add(point){
     const c=this.capture,world=this.api.world();
     if(c.type==='road'){
       point=snapToRoad(roadNetwork(c.map.roads,world),point,this.api.scale(),c.fields.item.id);
     }
-    if(c.mainPath){
-      const points=c.editor.points,hit=this.snapToMain(c,point);
+    if(c.parentPath){
+      const points=c.editor.points,hit=this.snapToParent(c,point);
       if(points.length>1 && this.junctionAt(c,points.at(-1))!==null){this.api.notify('The branch has rejoined. Accept it or move its end to continue.');return}
-      if(!points.length && !hit){this.api.notify('Start the branch on the main channel.');return}
+      if(!points.length && !hit){this.api.notify('Start the branch on the highlighted parent channel.');return}
       if(hit)point=hit.point;
     }
     const p=toCanvasFraction(point,world);
@@ -429,7 +431,7 @@ export class MapControls {
   editedRiver(c,world){
     if(c.geometryRevision===c.editor.revision)return c.geometry;
     const updated=reshapeRiver(c.fields.river,c.editor,world);
-    if(c.mainPath){
+    if(c.parentPath){
       updated.start_at=this.junctionAt(c,updated.points[0]);
       updated.rejoin_at=this.junctionAt(c,updated.points.at(-1));
     }
@@ -445,13 +447,13 @@ export class MapControls {
     }
     if(type==='river'){
       const item=this.editedRiver(c,this.api.world());
-      if(c.mainPath && (item.start_at===null || (item.rejoin_at!==null && Math.abs(item.start_at-item.rejoin_at)<1e-9))){
-        this.api.notify('Start on the main channel and choose a different point to rejoin it.');return;
+      if(c.parentPath && (item.start_at===null || (item.rejoin_at!==null && Math.abs(item.start_at-item.rejoin_at)<1e-9))){
+        this.api.notify('Start on the parent channel and choose a different point to rejoin it.');return;
       }
       if((item.branches||[]).some(branch=>branch.points.some((p,i)=>i && canvasDistance(p,branch.points[i-1],this.api.world())<1e-8) ||
           sampledPath(branch).some(p=>p.some(v=>v<0||v>1)) ||
           (Number.isFinite(branch.rejoin_at)&&Math.abs(branch.start_at-branch.rejoin_at)<1e-9))){
-        this.api.notify('This edit would collapse a branch or move it outside the map. Adjust the main channel and try again.');return;
+        this.api.notify('This edit would collapse a branch or move it outside the map. Adjust the channel and try again.');return;
       }
     }
     const distance=type==='scale'?canvasDistance(points[0],points[1],this.api.world()):0;
@@ -478,7 +480,8 @@ export class MapControls {
   drawRiverGuides(ctx,view){
     const c=this.capture;
     const draft=c.fields.river,preview=c.type==='river' && c.editor.points.length>=2;
-    const rivers=(c.map?.rivers||[]).filter(r=>r.id!==draft?.id && !(preview && draft.branches && r.main_river_id===draft.id));
+    const replaced=new Set(preview?draft.branches?.map(r=>r.id):[]);
+    const rivers=(c.map?.rivers||[]).filter(r=>r.id!==draft?.id && !replaced.has(r.id));
     if(c.type==='crossing')rivers.push(c.fields.river);
     if(preview){
       const edited=this.editedRiver(c,view.world);
@@ -486,10 +489,10 @@ export class MapControls {
     }
     const paths=riverPaths({...c.map,rivers},view.world);
     for(const path of paths)path.crossings=path.crossings.filter(site=>!site.removed);
-    if(c.mainPath){
-      const other=paths.filter(path=>path.id!==c.mainPath.id && path.id!==draft.id);
+    if(c.parentPath){
+      const other=paths.filter(path=>path.id!==c.parentPath.id && path.id!==draft.id);
       drawRivers(ctx,view,other,null);
-      drawRivers(ctx,view,[c.mainPath],c.mainPath.id,true);
+      drawRivers(ctx,view,[c.parentPath],c.parentPath.id,true);
       drawRivers(ctx,view,paths.filter(path=>path.id===draft.id),draft.id);
     }else drawRivers(ctx,view,paths,draft?.id);
   }
