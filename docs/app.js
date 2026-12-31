@@ -4,6 +4,7 @@ import {roadInk,roadNetwork,planTrip,snapToRoad} from './roads.js';
 import {confirmChoice,confirmRemoval} from './removals.js';
 import {sampledPath,transformShape} from './path-shape.js';
 import {CartographyLayers} from './cartography.js';
+import {riverGroups} from './river-channels.js';
 import {riverPaths,pointAt,projectPoint,followRiver,drawRivers} from './rivers.js';
 import {setupAbout,colorField,bindColorField} from './atlas-dialogs.js';
 import {MapControls} from './map-controls.js';
@@ -232,7 +233,11 @@ function boatControls(route){
  const rivers=campaign.mapSettings?.rivers||[];
  if(!waterRoute(route)||!rivers.length)return '';
  if(!rivers.some(r=>r.id===riverId))riverId=rivers[0].id;
- return '<label>River<select id="riverChoice">'+rivers.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===riverId?'selected':'')+'>'+esc(r.name)+'</option>').join('')+
+ const option=(r,label)=>'<option value="'+esc(r.id)+'" '+(r.id===riverId?'selected':'')+'>'+esc(label)+'</option>';
+ const choices=riverGroups(rivers).map(({main,branches})=>branches.length
+   ?'<optgroup label="'+esc(main.name)+'">'+option(main,'Main Channel')+branches.map(r=>option(r,r.name)).join('')+'</optgroup>'
+   :option(main,main.name));
+ return '<label>River<select id="riverChoice">'+choices.join('')+
    '</select></label><div class="btnrow">'+iconBtn('followRiver','route','Follow River')+'</div>';
 }
 function tripStops(tokenRows=tokens.items){
