@@ -1,5 +1,6 @@
 import {confirmRemoval} from './removals.js';
 import {PathEditor} from './path-editor.js';
+import {TerrainReview} from './terrain-review.js';
 import {bendAt,sampledPath,shapeFields} from './path-shape.js';
 import {cartographySetup,borderForm,labelForm,roadForm} from './cartography.js';
 import {roadNetwork,snapToRoad} from './roads.js';
@@ -57,7 +58,7 @@ export class MapControls {
       'Unpainted areas use '+(ground==='Open Lowland'?'Open lowland':ground)+' for terrain type.';
     const info=helpInfo('terrainSetupHelp','About Terrain Setup',fallback+' Where areas overlap, the last area listed takes priority.');
     show('Terrain Setup',catalog+'<fieldset><legend>Terrain Areas</legend>'+
-      areas+'<div class="btnrow">'+button('addArea','Draw Terrain Area')+(map.areas.length?button('clearTerrain','Clear Terrain Areas'):'')+'</div></fieldset>'+
+      areas+'<div class="btnrow">'+button('addArea','Draw Terrain Area')+button('reviewAreas','Review Terrain Areas')+(map.areas.length?button('clearTerrain','Clear Terrain Areas'):'')+'</div></fieldset>'+
       '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?button('addRiver','Draw River'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back,info);
     if($('clearTerrain'))run('clearTerrain',async()=>{
       if(await confirmRemoval({title:'Clear all terrain areas?',action:'Clear Terrain Areas',
@@ -65,6 +66,7 @@ export class MapControls {
         items:map.areas.map(a=>a.name)}))await this.save(map,{areas:[]});
     });
     run('addArea',()=>this.areaForm(map,-1));
+    run('reviewAreas',()=>{if(isDM())this.begin(this.api.current().map,'review')});
     if(!activeTerrainTypes(types).length){
       $('addArea').disabled=true;
       $('addArea').parentElement.insertAdjacentHTML('beforebegin','<p>Add a terrain type before drawing an area.</p>');
@@ -195,17 +197,34 @@ export class MapControls {
     });
   }
   begin(map,type,fields={}){
+    if(type==='review'&&(!isDM()||!map))return;
     const shape={road:fields.item,border:fields.item,area:fields.shape,river:fields.river,route:fields.shape}[type];
     const editor=shape?new PathEditor(shape,{
       closed:type==='area'||type==='border',limit:type==='route'?4000:128,
       sites:type==='river'?attachCrossings(fields.river,this.api.world()):[]
     }):null;
     this.capture={map,type,fields,editor,points:[]};
+    if(type==='review')this.capture.review=new TerrainReview(map);
     $('campaignDialog').close();this.api.startCapture(type);this.toolbar();this.api.redraw();
   }
   toolbar(){
     const el=$('mapEditToolbar'),c=this.capture;el.hidden=!c;
+    el.classList.toggle('terrainReview',Boolean(c?.review));
+    el.setAttribute('aria-label',c?.review?'Terrain area review':'Map drawing controls');
     if(!c){el.replaceChildren();return}
+    if(c.review){
+      c.review.mount(el,{
+        locate:this.api.locateTerrain,redraw:this.api.redraw,
+        done:()=>this.cancel(),
+        edit:index=>{
+          if(!isDM()||this.capture!==c)return;
+          if(c.map.version!==this.api.current().map?.version){this.open('terrain');return}
+          const area=c.map.areas[index];
+          this.begin(c.map,'area',{index,name:area.name,kind:area.kind,shape:shapeFields(area.points,area.bends)});
+        }
+      });
+      return;
+    }
     const labels={road:['Road',2],border:['Border',3],area:['Terrain area',3],river:['River',2],route:['Route',2],
       label:['Label · select an anchor',1],scale:['Scale · select two landmarks',2],crossing:['Crossing · select a point on the river',1]};
     const [prompt,minimum]=labels[c.type],editor=c.editor,points=editor?.points||c.points;
@@ -308,7 +327,8 @@ export class MapControls {
   }
   cancel(){
     const {map,type,fields}=this.capture;this.interrupted();
-    if(type==='route')fields.done();
+    if(type==='review'){this.open('terrain');$('reviewAreas')?.focus()}
+    else if(type==='route')fields.done();
     else if(type==='area')this.areaForm(map,fields.index,fields.shape.points,fields.name,fields.kind,fields.shape.bends||{});
     else if(type==='road')roadForm(this,map,fields.item);
     else if(type==='border')borderForm(this,map,fields.item);
@@ -324,6 +344,7 @@ export class MapControls {
     }
     const p=toCanvasFraction(point,world);
     if(p.some(v=>v<0||v>1)){this.api.notify('Select a point on the map.');return}
+    if(c.review){c.review.inspect(p);this.api.redraw();return}
     if(c.editor){
       if(c.editor.points.some(q=>q[0]===p[0]&&q[1]===p[1])&&c.type!=='route'){this.api.notify('Choose a different point.');return}
       if(!c.editor.append(p)){this.api.notify('The limit is '+c.editor.limit+' points.');return}
@@ -403,8 +424,20 @@ export class MapControls {
       ctx.beginPath();ctx.moveTo(...pixels[0]);for(const p of pixels.slice(1))ctx.lineTo(...p);
       if(closed){ctx.closePath();ctx.fillStyle=active?'#ffba4538':'#37795133';ctx.fill()}
       ctx.strokeStyle=active?'#a44011':'#276441';ctx.lineWidth=active?3:2;ctx.stroke();
-      if(active&&!c.editor)for(const p of pixels){ctx.beginPath();ctx.arc(...p,4,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.stroke()}
+      if(active&&!c.editor&&!c.review)for(const p of pixels){ctx.beginPath();ctx.arc(...p,4,0,Math.PI*2);ctx.fillStyle='white';ctx.fill();ctx.stroke()}
     };
+    if(c.review){
+      const {areas,selected,point}=c.review;
+      ctx.save();
+      areas.forEach((a,i)=>{if(i!==selected)shape(a.points,true,false)});
+      if(selected>=0)shape(areas[selected].points,true,true);
+      if(point){
+        const [x,y]=view.project(...fromCanvasFraction(point,view.world));
+        ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);
+        ctx.fillStyle='#253d33';ctx.fill();ctx.strokeStyle='#fff9df';ctx.lineWidth=2;ctx.stroke();
+      }
+      ctx.restore();return;
+    }
     if(c.type!=='road')this.drawRiverGuides(ctx,view);
     ctx.save();
     if(c.type==='area')c.map.areas.forEach((a,i)=>{if(i!==c.fields.index)shape(sampledPath(a,true),true,false)});

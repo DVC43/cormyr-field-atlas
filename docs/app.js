@@ -549,9 +549,14 @@ function centerItem(highlight=false){const item=getSelected();if(!item||selected
    if(highlight)markLocated('marker',item.id);
    view.centerOn(...item.point,Math.max(2,view.cam.zoom));
  }
- else{let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
- for(const [x,y] of sampledPath(item,false,world)){xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y)}
- view.centerOn((xmax+xmin)/2,(ymax+ymin)/2,clamp(.73*Math.min(view.w/Math.max(20,xmax-xmin),view.h/Math.max(20,ymax-ymin))/view.scaleBase,.55,9))}invalidate()}
+ else fitPoints(sampledPath(item,false,world));
+ invalidate()}
+function fitPoints(points){
+ if(!points.length)return;
+ let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;
+ for(const [x,y] of points){xmin=Math.min(xmin,x);xmax=Math.max(xmax,x);ymin=Math.min(ymin,y);ymax=Math.max(ymax,y)}
+ view.centerOn((xmax+xmin)/2,(ymax+ymin)/2,clamp(.73*Math.min(view.w/Math.max(20,xmax-xmin),view.h/Math.max(20,ymax-ymin))/view.scaleBase,.55,9));
+}
 // Start editors without rendering until their draft exists.
 function start(type,item=null){
  if(type==='route'&&!item&&!campaign.modes.length){notify(isDM()?'Add a travel mode in DM Tools → Travel Settings.':'Ask the DM to add a travel mode to enable route tracing.');return}
@@ -942,7 +947,8 @@ async function updateArtwork(epoch=readEpoch){
  applyMap();
  const pending=mapControls.capture;
  if(pending&&pending.type!=='route'&&pending.map?.version!==currentMap().map?.version){
-   mapControls.interrupted();notify('Campaign settings changed. Reopen the editor to continue drawing.');
+   mapControls.interrupted();
+   notify(pending.review?'Terrain settings changed. Reopen Review Terrain Areas to see the updated map.':'Campaign settings changed. Reopen the editor to continue drawing.');
  }
 }
 const mapKey=new MapKey({
@@ -1056,7 +1062,8 @@ async function refreshCampaign(){
  invalidate();
 }
 const api={layerState:()=>({overlays:view.overlays,visible:view.layers,baseId:view.baseArtwork?.id}),toggleLayer,openLegend:()=>mapKey.list(),refresh:refreshCampaign,endDrawing:()=>mapControls.interrupted(),mapSetup:section=>mapControls.open(section),world:()=>world,scale:()=>view.scale,current:currentMap,locations:()=>mapKey.places,notify,redraw:()=>invalidate(false),
- startCapture(type){if(type==='route')panel.inert=true;else setScreen('atlas');mobilePanel(false);canvas.classList.add('drawing');canvas.focus()},
+ locateTerrain(points){fitPoints(points.map(p=>fromCanvasFraction(p,world)));invalidate()},
+ startCapture(type){if(type==='route')panel.inert=true;else setScreen('atlas');mobilePanel(false);canvas.classList.toggle('drawing',type!=='review');canvas.focus()},
  endCapture(){panel.inert=false;canvas.classList.remove('drawing');invalidate(false)}
 };
 const mapControls=new MapControls(api);
