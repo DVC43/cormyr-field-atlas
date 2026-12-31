@@ -1,6 +1,6 @@
 import {confirmRemoval} from './removals.js';
 import {PathEditor} from './path-editor.js';
-import {TerrainReview} from './terrain-review.js';
+import {RiverReview,TerrainReview} from './terrain-review.js';
 import {bendAt,sampledPath,shapeFields} from './path-shape.js';
 import {cartographySetup,borderForm,labelForm,roadForm} from './cartography.js';
 import {roadNetwork,snapToRoad} from './roads.js';
@@ -14,6 +14,11 @@ const $=id=>document.getElementById(id);
 const crossingTypes={bridge:'Bridge',ford:'Ford',ferry:'Ferry'};
 const button=(id,label)=>'<button type="button" id="'+id+'" class="btn">'+esc(label)+'</button>';
 const numberField=(id,label,value,min,max)=>'<label>'+label+'<input required type="number" step="any" id="'+id+'" min="'+min+'" max="'+max+'" value="'+esc(value)+'"></label>';
+function savedMapLinks(items,prefix,form,detail){
+  if(!items.length)return '';
+  return '<ul class="savedMapLinks">'+items.map((item,i)=>'<li><a id="'+prefix+'-'+i+'" href="#'+form+'">'+esc(item.name)+'</a>'+
+    ' <span class="hint">· '+esc(detail(item))+'</span></li>').join('')+'</ul>';
+}
 export class MapControls {
   constructor(api){this.api=api;this.capture=null}
   interrupted(){
@@ -50,8 +55,8 @@ export class MapControls {
   }
   terrain(map,back){
     const types=map.terrain_types??originalTerrain;
-    const areas=settingsList(map.areas,'area',a=>a.name+' · '+types[a.kind].name);
-    const rivers=settingsList(map.rivers||[],'river',r=>r.name+' · '+r.width_ft+' ft');
+    const areas=savedMapLinks(map.areas,'area','areaForm',a=>types[a.kind].name);
+    const rivers=savedMapLinks(map.rivers||[],'river','riverForm',r=>r.width_ft+' ft');
     const catalog=map.terrain_types?button('manageTypes','Manage Terrain Types'):'<p class="hint">Install the Terrain Types update on the NAS to manage your own types.</p>';
     const ground=types[0].deleted?'ordinary land (1×)':types[0].name;
     const fallback=types[0].deleted?'Unpainted areas use ordinary land at 1×.':
@@ -59,7 +64,7 @@ export class MapControls {
     const info=helpInfo('terrainSetupHelp','About Terrain Setup',fallback+' Where areas overlap, the last area listed takes priority.');
     show('Terrain Setup',catalog+'<fieldset><legend>Terrain Areas</legend>'+
       areas+'<div class="btnrow">'+button('addArea','Draw Terrain Area')+button('reviewAreas','Review Terrain Areas')+(map.areas.length?button('clearTerrain','Clear Terrain Areas'):'')+'</div></fieldset>'+
-      '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?button('addRiver','Draw River'):'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back,info);
+      '<fieldset><legend>Rivers</legend>'+rivers+(Array.isArray(map.rivers)?'<div class="btnrow">'+button('addRiver','Draw River')+button('reviewRivers','Review Rivers')+'</div>':'<p>Install the River Travel update on the NAS to draw rivers.</p>')+'</fieldset>',back,info);
     if($('clearTerrain'))run('clearTerrain',async()=>{
       if(await confirmRemoval({title:'Clear all terrain areas?',action:'Clear Terrain Areas',
         detail:'This removes '+map.areas.length+' mapped '+(map.areas.length===1?'area':'areas')+'. Routes will use '+ground+' for unpainted ground. Rivers keep their crossings.',
@@ -67,14 +72,15 @@ export class MapControls {
     });
     run('addArea',()=>this.areaForm(map,-1));
     run('reviewAreas',()=>{if(isDM())this.begin(this.api.current().map,'review')});
+    if($('reviewRivers'))run('reviewRivers',()=>this.begin(this.api.current().map,'review',{rivers:true}));
     if(!activeTerrainTypes(types).length){
       $('addArea').disabled=true;
       $('addArea').parentElement.insertAdjacentHTML('beforebegin','<p>Add a terrain type before drawing an area.</p>');
     }
     if($('manageTypes'))run('manageTypes',()=>this.typeList(map));
     if($('addRiver'))run('addRiver',()=>this.riverForm(map,{id:crypto.randomUUID(),name:'',width_ft:50,points:[],crossings:[]}));
-    (map.rivers||[]).forEach((r,i)=>run('river-'+i,()=>this.riverForm(map,r)));
-    map.areas.forEach((a,i)=>run('area-'+i,()=>this.areaForm(map,i)));
+    (map.rivers||[]).forEach((r,i)=>run('river-'+i,()=>{this.riverForm(map,r);$('riverName').focus()}));
+    map.areas.forEach((a,i)=>run('area-'+i,()=>{this.areaForm(map,i);$('areaName').focus()}));
   }
   typeList(map){
     const types=activeTerrainTypes(map.terrain_types);
@@ -204,13 +210,13 @@ export class MapControls {
       sites:type==='river'?attachCrossings(fields.river,this.api.world()):[]
     }):null;
     this.capture={map,type,fields,editor,points:[]};
-    if(type==='review')this.capture.review=new TerrainReview(map);
+    if(type==='review')this.capture.review=fields.rivers?new RiverReview(map,this.api.world()):new TerrainReview(map);
     $('campaignDialog').close();this.api.startCapture(type);this.toolbar();this.api.redraw();
   }
   toolbar(){
     const el=$('mapEditToolbar'),c=this.capture;el.hidden=!c;
     el.classList.toggle('terrainReview',Boolean(c?.review));
-    el.setAttribute('aria-label',c?.review?'Terrain area review':'Map drawing controls');
+    el.setAttribute('aria-label',c?.review?(c.fields.rivers?'River review':'Terrain area review'):'Map drawing controls');
     if(!c){el.replaceChildren();return}
     if(c.review){
       c.review.mount(el,{
@@ -219,6 +225,7 @@ export class MapControls {
         edit:index=>{
           if(!isDM()||this.capture!==c)return;
           if(c.map.version!==this.api.current().map?.version){this.open('terrain');return}
+          if(c.fields.rivers){this.begin(c.map,'river',{river:c.map.rivers[index]});return}
           const area=c.map.areas[index];
           this.begin(c.map,'area',{index,name:area.name,kind:area.kind,shape:shapeFields(area.points,area.bends)});
         }
@@ -327,7 +334,7 @@ export class MapControls {
   }
   cancel(){
     const {map,type,fields}=this.capture;this.interrupted();
-    if(type==='review'){this.open('terrain');$('reviewAreas')?.focus()}
+    if(type==='review'){this.open('terrain');$(fields.rivers?'reviewRivers':'reviewAreas')?.focus()}
     else if(type==='route')fields.done();
     else if(type==='area')this.areaForm(map,fields.index,fields.shape.points,fields.name,fields.kind,fields.shape.bends||{});
     else if(type==='road')roadForm(this,map,fields.item);
@@ -344,7 +351,7 @@ export class MapControls {
     }
     const p=toCanvasFraction(point,world);
     if(p.some(v=>v<0||v>1)){this.api.notify('Select a point on the map.');return}
-    if(c.review){c.review.inspect(p);this.api.redraw();return}
+    if(c.review){c.review.inspect(p,this.api.scale());this.api.redraw();return}
     if(c.editor){
       if(c.editor.points.some(q=>q[0]===p[0]&&q[1]===p[1])&&c.type!=='route'){this.api.notify('Choose a different point.');return}
       if(!c.editor.append(p)){this.api.notify('The limit is '+c.editor.limit+' points.');return}
@@ -418,6 +425,7 @@ export class MapControls {
   }
   draw(ctx,view){
     const c=this.capture;if(!c)return;
+    if(c.review && c.fields.rivers){c.review.draw(ctx,view);return}
     const shape=(points,closed,active)=>{
       if(!points.length)return;
       const pixels=points.map(p=>view.project(...fromCanvasFraction(p,view.world)));

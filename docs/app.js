@@ -948,7 +948,7 @@ async function updateArtwork(epoch=readEpoch){
  const pending=mapControls.capture;
  if(pending&&pending.type!=='route'&&pending.map?.version!==currentMap().map?.version){
    mapControls.interrupted();
-   notify(pending.review?'Terrain settings changed. Reopen Review Terrain Areas to see the updated map.':'Campaign settings changed. Reopen the editor to continue drawing.');
+   notify(pending.review?'Map settings changed. Reopen the review from Terrain Setup to see the updated map.':'Campaign settings changed. Reopen the editor to continue drawing.');
  }
 }
 const mapKey=new MapKey({
